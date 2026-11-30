@@ -13,7 +13,6 @@ GİDEN değer (/arac/gonderilen; seri düğüm 2 birimden az farkı göndermez).
 
 import math
 import os
-import re
 
 import yaml
 from ament_index_python.packages import get_package_share_directory
@@ -38,14 +37,8 @@ from ...gorunum.bilesenler import AdimListesi, DegerTablosu, KararSeridi, Kart, 
 from ...gorunum.direksiyon_gostergesi import DireksiyonGostergesi
 from ...gorunum.harita_tuvali import HaritaTuvali
 from ...gorunum.on_tuvali import Alan, OnTuvali
-from . import adimlar, komut
+from . import aciklama, adimlar, komut
 
-# /lidar_surus/durum adı → (şerit rengi, büyük yazı)
-KARAR = {"GIDIYOR": ("gidiyor", "Gidiyor"), "DIKKAT": ("dikkat", "Dikkat"), "DUR": ("dur", "Dur"),
-         "ZED_DUR": ("dur", "Dur (ZED)"), "ROTA_DUR": ("dur", "Dur (rota)"), "VERI_YOK": ("dur", "Dur (veri yok)"),
-         "SURE_DOLDU": ("dur", "Dur (süre doldu)"), "BEKLIYOR": ("frende", "Frende"),
-         "KALKIS_BEKLE": ("frende", "Kalkış bekleniyor")}
-DIREKSIYON_EKI = re.compile(r"\s*\((rota|yon hatasi) [^()]*\)$")      # direksiyon satırında zaten var
 DIREKSIYON_NOTU = "Direksiyon: istenen ve Teensy'ye gönderilen değer; tekerin gerçek açısı ölçülmüyor (sensör yok)."
 
 
@@ -83,6 +76,8 @@ class SurusModulu(Modul):
         self._harita_yuklu = None
         self._sistem_turu = "birincil"
         self._olculer = None       # arac_olculeri.yaml (aracın önü çizimi)
+        self._son_durus = ""       # son duruşun kısa sebebi (kalkış beklerken gösterilir)
+        self._gitmiyor = 0         # karar "git" iken Teensy'ye kaç turdur fren gidiyor
         self._duz = None           # lidar_surus_params.yaml: duz_direksiyon
         s.sistem.degisti.connect(self._sistem_degisti)
 
@@ -103,7 +98,7 @@ class SurusModulu(Modul):
         self.serit = KararSeridi()
         ust.addWidget(self.serit, 1)
         self.b_fren = dugme("Frene al", "fren", tiklaninca=self._frene_al)
-        self.b_fren.setFixedSize(230, 96)
+        self.b_fren.setFixedSize(230, KararSeridi.YUKSEKLIK)
         ust.addWidget(self.b_fren)
         dis.addLayout(ust)
 
@@ -371,8 +366,9 @@ class SurusModulu(Modul):
                 self.e_eksik.show()
                 return
             self.secim, self.mesaj, self.cokme, self.istek = secim, "", "", None
+            self._son_durus, self._gitmiyor = "", 0
             for k in ("lidar", "engel", "nesne", "zed", "baglanti", "otonom", "surus_durum", "lok_durum", "lok_poz",
-                      "rota_komut", "rota_durum", "gonderilen"):
+                      "rota_komut", "rota_durum", "arac_komut", "gonderilen"):
                 self.s.ros.unut(k)     # önceki açılışın değerleri karışmasın
             self.takip.baslat(adimlar.olustur(self.s, self.s.sistem.surec("surus"), secim))
 
@@ -573,21 +569,29 @@ class SurusModulu(Modul):
         if not (m and m.data and ros.taze("surus_durum", 1.0)):
             self.serit.ayarla("kapali", "Karar bekleniyor", "Sürüş düğümünden veri gelmiyor.")
             return
-        ad = m.data.split(":")[0].split()[0]
-        neden = DIREKSIYON_EKI.sub("", m.data[len(ad):].lstrip(": ").strip())
-        renk, yazi = KARAR.get(ad, ("kapali", ad))
-        if ad in ("DUR", "DIKKAT") and neden.startswith("engel ") and engel is not None and self._olculer:
-            # düğüm LiDAR'dan ölçer; ekranda her yerde ön tampondan (Araç Ayarları ile aynı)
-            uzak = max(engel.mesafe - self._olculer["lidar_on_tampon"], 0.0)
-            neden = re.sub(r"^engel [0-9.]+ m", f"Engel ön tampona {uzak:.1f} m", neden)
-        elif neden.startswith("nesne "):
-            neden += " (LiDAR'dan)"
-        elif ad == "BEKLIYOR":
-            neden = neden or ("Sistem hazır, Sürüşü başlat ile kalkar." if self.takip.hazir() else
-                              "Başlatma adımları tamamlanınca sürüş açılır.")
-        elif ad == "GIDIYOR" and not neden and engel is not None and not engel.engel_var:
-            neden = "Koridorda engel yok."
-        self.serit.ayarla(renk, yazi, neden)
+        def taze(anahtar, sure=0.5):
+            return ros.son(anahtar) if ros.taze(anahtar, sure) else None
+
+        ad, sebep, yon_eki = aciklama.ayir(m.data)
+        nesne, komut_, giden, bagli = taze("nesne"), taze("arac_komut"), taze("gonderilen"), ros.son("baglanti")
+        renk, yazi, neden, kisa = aciklama.karar(
+            ad, sebep, engel, nesne.nesneler if nesne else (), taze("zed"),
+            self._olculer["lidar_on_tampon"] if self._olculer else None, komut_.gaz if komut_ else None,
+            self._son_durus, self.takip.hazir())
+        if ad in aciklama.DURUS:
+            self._son_durus = kisa
+        elif ad != "KALKIS_BEKLE":
+            self._son_durus = ""
+        # Karar "git" ama Teensy'ye fren gidiyor (vites değişimi, komut kesilmesi): araç yine de durur
+        self._gitmiyor = self._gitmiyor + 1 if komut_ and komut_.gaz and giden and giden.fren else 0
+        if self._gitmiyor >= 3:
+            renk, yazi = "frende", "Frende"
+            neden = ("Karar git, ama sürüş komutu seri düğüme ulaşmıyor." if giden.kaynak.startswith("fren") else
+                     "Karar git, vites değişimi için frende bekleniyor.")
+        elif bagli and not bagli.data and not self.s.kuru:
+            neden = "Teensy bağlı değil, komut araca gitmiyor. " + neden
+        rota = self.secim is not None and self.secim["rota"] is not None
+        self.serit.ayarla(renk, yazi, neden, aciklama.direksiyon(ad, yon_eki, taze("rota_komut"), rota))
 
     def _on_goster(self, calisiyor, engel):
         o = self._olculer

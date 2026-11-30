@@ -7,4 +7,4 @@
 std_msgs/Header header
 float32 direksiyon_derece          # tekerin istenen açısı, SOLA +
 bool dur                           # true: rota bitti / konum kayıp / rotadan sapıldı -> FREN
-string sebep                       # dur ise neden (ekranda görünür)
+string sebep                       # dur ise neden; değilse direksiyon neden çevrildi, düzse "" (ekranda görünür)

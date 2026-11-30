@@ -27,6 +27,7 @@ from rclpy.qos import DurabilityPolicy, QoSProfile
 from robotaksi_msgs.msg import RotaKomutu
 from std_msgs.msg import String
 
+DUZ_DERECE = 1.0   # bundan küçük açı ekranda "düz" sayılır
 ARALIK = 0.2   # m: rota bu sıklıkta noktalara bölünür
 
 
@@ -141,16 +142,39 @@ class RotaTakip(Node):
         # İleri bakış noktası (rota sonunu geçmez)
         hedef_i = int(np.searchsorted(self.kumulatif, self.kumulatif[self.ilerleme] + self.ileri_bakis))
         hx, hy = self.yol[min(hedef_i, len(self.yol) - 1)]
+        ham = self._aci(ax, ay, yaw, hx, hy)
+        derece = max(-self.maks_derece, min(self.maks_derece, ham))
+        self._yayinla(derece, False, self._sebep(ax, ay, yaw, hx, hy, ham),
+                      f"TAKIP kalan {kalan:.1f} m sapma {sapma:.2f} m direksiyon {derece:+.1f} derece")
+
+    def _aci(self, ax, ay, yaw, hx, hy):
+        """Arka dingil (ax, ay, yaw) iken (hx, hy) noktasına giden çemberin teker açısı (derece, sola +)."""
         dx, dy = hx - ax, hy - ay
         # araç çerçevesine çevir (x ileri, y sol)
         yx = math.cos(yaw) * dx + math.sin(yaw) * dy
         yy = -math.sin(yaw) * dx + math.cos(yaw) * dy
         L = max(math.hypot(yx, yy), 0.5)
         egrilik = 2.0 * yy / (L * L)
-        derece = math.degrees(math.atan(self.dingil * egrilik))
-        derece = max(-self.maks_derece, min(self.maks_derece, derece))
-        self._yayinla(derece, False, "",
-                      f"TAKIP kalan {kalan:.1f} m sapma {sapma:.2f} m direksiyon {derece:+.1f} derece")
+        return math.degrees(math.atan(self.dingil * egrilik))
+
+    def _sebep(self, ax, ay, yaw, hx, hy, derece):
+        """Direksiyon neden çevrildi (sadece ekranda gösterilir). Açı üç paya ayrılır, en büyüğü yazılır:
+        rotanın dönüşü (araç tam rotada olsaydı), aracın yana kayması, aracın yönünün sapması."""
+        if abs(derece) < DUZ_DERECE:
+            return ""
+        i = self.ilerleme
+        px, py = self.yol[i]
+        tx, ty = self.yol[min(i + 2, len(self.yol) - 1)] - self.yol[max(i - 2, 0)]
+        rota_yon = math.atan2(ty, tx)
+        yan = math.cos(rota_yon) * (ay - py) - math.sin(rota_yon) * (ax - px)   # + = araç rotanın solunda
+        rota_payi = self._aci(px, py, rota_yon, hx, hy)
+        kayma_payi = self._aci(ax, ay, rota_yon, hx, hy) - rota_payi
+        yon_payi = derece - rota_payi - kayma_payi
+        return max(
+            (rota_payi, f"rota {'sola' if derece > 0 else 'sağa'} dönüyor"),
+            (kayma_payi, f"araç rotanın {abs(yan):.1f} m {'solunda' if yan > 0 else 'sağında'}, rotaya dönüyor"),
+            (yon_payi, "aracın yönü rotadan sapmış, düzeltiyor"),
+            key=lambda x: x[0] * derece)[1]
 
 
 def main():

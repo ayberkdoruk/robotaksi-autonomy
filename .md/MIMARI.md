@@ -80,7 +80,7 @@ ZED wrapper ayrı çalışma alanında (`~/ros2_ws`); ortamı robotaksi_ws'ten *
 `ROTA_DUR` → `DUR` → `ZED_DUR` → `KALKIS_BEKLE` → `DIKKAT` → `GIDIYOR`. Son ikisi hariç hepsi **fren**.
 - LiDAR kör = fren. ZED kör = ZED yok sayılır. ZED verisi hiç gelmiyorsa = fren (`zed:=true` iken).
 - `DIKKAT` varsayılanda yavaşlatmaz, sadece bildirir (`dikkatte_gaz_kes: false`).
-- `ROTA_DUR`: rota bitti (1 m), konum kayıp, rotadan 5 m saptı, başlangıçta rotaya 5 m'den uzak.
+- `ROTA_DUR`: rota bitti (LiDAR son noktaya 1 m; kalıcı, sistem yeniden başlatılana kadar), konum kayıp, rotadan 5 m saptı, başlangıçta rotaya 5 m'den uzak.
 
 ## 5. Araç / Teensy
 
@@ -115,6 +115,7 @@ rota çiz → Otonom Sürüş > Rota ile. Kayıt silinse de harita ve rotaları 
 Sekmeler `panel/moduller/`: `surus`, `slam`, `rota`, `ayarlar`. Ortak işler `panel/cekirdek/` (ROS köprüsü, süreçler, depolar, onay),
 görünüm `panel/gorunum/` (tema, karar şeridi, harita ve aracın önü çizimi). Bir modül başka modülü import etmez.
 - Aynı anda tek profil çalışır: `surus` | `slam` | `glim`. Sekme değişince süreç kapanmaz.
+- Karar şeridi: karar, sebebi ve direksiyonun sebebi (`moduller/surus/aciklama.py`; direksiyon sebebini `rota_takip` `/rota/komut` `sebep` alanına yazar).
 - Bayat veri gösterilmez; kritik işlemler onay ister, **Frene al** istemez.
 - Yeni sekme: `moduller/<ad>/__init__.py` + `moduller/__init__.py`'de `SIRA`.
 

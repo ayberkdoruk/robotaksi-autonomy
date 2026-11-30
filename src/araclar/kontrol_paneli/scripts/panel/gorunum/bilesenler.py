@@ -54,30 +54,35 @@ def ayrac():
 
 
 class KararSeridi(QFrame):
-    """Sürüş kararı: dolu renkli, uzaktan okunur. durum: tema.SERIT anahtarı."""
+    """Sürüş kararı: dolu renkli, uzaktan okunur. durum: tema.SERIT anahtarı.
+    Altında iki satır: kararın sebebi ve direksiyonun sebebi."""
+
+    YUKSEKLIK = 124
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("karar")
         self.setProperty("durum", "kapali")
-        self.setFixedHeight(96)
+        self.setFixedHeight(self.YUKSEKLIK)
         d = QVBoxLayout(self)
         d.setContentsMargins(22, 8, 22, 10)
         d.setSpacing(0)
-        self.ad, self.neden = QLabel(), QLabel()
+        self.ad, self.neden, self.yon = QLabel(), QLabel(), QLabel()
         self.ad.setObjectName("karar_ad")
-        self.neden.setObjectName("karar_neden")
-        self.neden.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)   # uzun neden pencereyi genişletmesin
         d.addWidget(self.ad)
-        d.addWidget(self.neden)
+        for e in (self.neden, self.yon):
+            e.setObjectName("karar_neden")
+            e.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)   # uzun yazı pencereyi genişletmesin
+            d.addWidget(e)
 
-    def ayarla(self, durum, ad, neden=""):
+    def ayarla(self, durum, ad, neden="", yon=""):
         self.ad.setText(ad)
-        self.neden.setText(neden)
-        self.neden.setToolTip(neden)
+        for e, yazi in ((self.neden, neden), (self.yon, yon)):
+            e.setText(yazi)
+            e.setToolTip(yazi)
         if durum != self.property("durum"):
             self.setProperty("durum", durum)
-            for w in (self, self.ad, self.neden):
+            for w in (self, self.ad, self.neden, self.yon):
                 w.style().unpolish(w)
                 w.style().polish(w)
 

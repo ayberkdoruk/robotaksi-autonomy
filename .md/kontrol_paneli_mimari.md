@@ -27,7 +27,8 @@ scripts/panel/
     simge/          ZBEÜ OVAT logosu (logo.png), onay kutusu tiki, açılır liste oku (svg)
     harita_tuvali.py  üstten harita + rota çizimi / düzenleme (Rota Planlayıcı ve Sürüş ortak)
   moduller/   sekmeler; SIRA listesi sekme sırasını verir
-    surus/    Otonom Sürüş   (komut.py: launch komutu, adimlar.py: başlatma adımları)
+    surus/    Otonom Sürüş   (komut.py: launch komutu, adimlar.py: başlatma adımları,
+              aciklama.py: kararın ve direksiyonun ekrandaki sebebi)
     slam/     SLAM Kayıt     (dogrulama.py: kayıt sonrası kontrol)
     rota/     Rota Planlayıcı (harita_cikar.py: GLIM + harita_hazirla komutu, sil.py: kayıt silme onayı)
     ayarlar/  Araç Ayarları  (tanimlar.py: ayar listesi, dosya.py: okuma / doğrulama / yazma)
@@ -90,7 +91,7 @@ class Modul:
 | `/arac/gonderilen` | AracKomutu | eski_seri_node / serial_comm_node | Teensy'ye giden direksiyon |
 | `/lidar_surus/durum` | String (`AD` / `AD: sebep`) | lidar_surus | karar, sürüş aktif mi |
 | `/lokalizasyon/durum`, `/lokalizasyon/poz` | String, PoseStamped (`harita`) | lokalizasyon_node | konum adımı, haritada araç |
-| `/rota/komut`, `/rota/durum` | RotaKomutu, String | rota_takip | istenen direksiyon açısı, ilerleme |
+| `/rota/komut`, `/rota/durum` | RotaKomutu, String | rota_takip | istenen direksiyon açısı ve sebebi, ilerleme |
 | `/initialpose` | PoseWithCovarianceStamped (yayın) | **bu uygulama** | başlangıç yeri |
 | `lidar_surus` param | `surus_aktif`, `nesne_dur/dikkat_mesafesi`, `kalkis_bekleme` | | sürüş, canlı ayar |
 | `engel_node` param | `dur_mesafesi`, `dikkat_mesafesi`, `koridor_genislik`, `gorus_genisligi` | | canlı ayar |
