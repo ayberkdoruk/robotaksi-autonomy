@@ -1,0 +1,12 @@
+# SLAM kaydı için ZED ayarlarını ezer. Ekibin ~/ros2_ws/.../common_stereo.yaml dosyasına
+# dokunulmaz; wrapper bu dosyayı onlardan SONRA yükler (ros_params_override_path).
+#   - IMU açık, 200 Hz (GLIM > 100 Hz istiyor; ZED 2'de en fazla 400)
+#   - Nesne algılama kapalı (kayıtta gereksiz, ilk açılışta dakikalarca model hazırlıyordu)
+# Geri kalan her şey ekibin ayarında olduğu gibi (2026-11-24'te bu ayarla sorunsuz açıldı).
+/**:
+    ros__parameters:
+        sensors:
+            publish_imu: true
+            sensors_pub_rate: 200.0
+        object_detection:
+            od_enabled: false

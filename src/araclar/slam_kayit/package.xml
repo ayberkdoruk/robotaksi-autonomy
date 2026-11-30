@@ -1,0 +1,32 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>slam_kayit</name>
+  <version>0.1.0</version>
+  <description>SLAM kaydı: LiDAR + ZED 2 IMU tek komutla ham kaydedilir, harita masada GLIM ile çıkarılır</description>
+  <maintainer email="ayberkdoruk.dev@gmail.com">Ayberk Doruk</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <!-- LiDAR sürücüsü ve onun ayarı (takılış açısı) -->
+  <exec_depend>rslidar_sdk</exec_depend>
+  <exec_depend>robotaksi_baslat</exec_depend>
+
+  <!-- Durum satırı -->
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+
+  <!-- Kayıt (ros2 bag, MCAP) -->
+  <exec_depend>ros2bag</exec_depend>
+  <exec_depend>rosbag2_storage_mcap</exec_depend>
+
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>ament_index_python</exec_depend>
+  <!-- zed_wrapper bilerek bağımlılık değil: ~/ros2_ws'te derli, yoksa kayıt ZED'siz alınır -->
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>
