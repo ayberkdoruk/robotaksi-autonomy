@@ -34,9 +34,10 @@ ros2 bag play ~/robotaksi_kayitlar/<kayıt> --topics /rslidar_points --start-off
 4. Kumandada **SWA → OTONOM**, sonra **Sürüşü başlat** (özet + onay). **Frene al** anında, onaysız.
 5. Acil durumda: kumandada **SWA → MANUEL**.
 
-Direksiyon satırı: rota modunda rota takipçisinin **istediği** açı (ör. "4.2° sağa") ve Teensy'ye
-**giden** servo değeri (25–165, düz ≈ 82). Tekerin gerçek açısı ölçülmüyor (sensör yok).
-Not: Teensy'ye 5'lik bloklarla gider (80..84 → 82), bu yüzden ~2°'den küçük düzeltmeler araca ulaşmaz.
+Direksiyon göstergesi (canlı, 25–165): büyük sayı ve dolu daire Teensy'ye **giden** değer, üçgen **hesaplanan**
+komut, dikey çizgi `duz_direksiyon`. Cetvelin üstünde rota takipçisinin **istediği** açı da
+yazar (ör. "4.2° sağa"). Tekerin gerçek açısı ölçülmüyor (sensör yok); SWA MANUEL'deyken araç bu değeri uygulamaz.
+Not: son gönderilenden 2 birimden az (~1°) farklar Teensy'ye gönderilmez (histerezis); giden ile hesaplanan 1 birim ayrı olabilir.
 
 ## SLAM kaydı → harita → rota
 

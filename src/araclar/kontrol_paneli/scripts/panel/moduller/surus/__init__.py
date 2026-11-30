@@ -7,13 +7,15 @@ Araç açılışta FRENDEDİR. "Sürüşü başlat" = lidar_surus surus_aktif:=t
 "Frene al" = surus_aktif:=false (onaysız, anında). Asıl acil durdurma: kumandada SWA → MANUEL.
 
 Direksiyon: ölçülen teker açısı YOK (sensör yok). Gösterilen: rota takipçisinin İSTEDİĞİ açı
-(/rota/komut, sadece rota modunda) ve Teensy'ye GİDEN servo değeri (/arac/gonderilen).
+(/rota/komut, sadece rota modunda), ondan HESAPLANAN servo değeri (/arac/komut) ve Teensy'ye
+GİDEN değer (/arac/gonderilen; seri düğüm 2 birimden az farkı göndermez).
 """
 
 import math
 import os
 import re
 
+import yaml
 from ament_index_python.packages import get_package_share_directory
 from geometry_msgs.msg import PoseStamped, PoseWithCovarianceStamped
 from python_qt_binding.QtCore import Qt
@@ -33,6 +35,7 @@ from ...cekirdek.sistem import PROFIL_ADLARI
 from ...cekirdek.surec import DURUYOR
 from ...gorunum import tema
 from ...gorunum.bilesenler import AdimListesi, DegerTablosu, KararSeridi, Kart, ayrac, dugme, etiket, parca
+from ...gorunum.direksiyon_gostergesi import DireksiyonGostergesi
 from ...gorunum.harita_tuvali import HaritaTuvali
 from ...gorunum.on_tuvali import Alan, OnTuvali
 from . import adimlar, komut
@@ -44,7 +47,6 @@ KARAR = {"GIDIYOR": ("gidiyor", "Gidiyor"), "DIKKAT": ("dikkat", "Dikkat"), "DUR
          "KALKIS_BEKLE": ("frende", "Kalkış bekleniyor")}
 DIREKSIYON_EKI = re.compile(r"\s*\((rota|yon hatasi) [^()]*\)$")      # direksiyon satırında zaten var
 DIREKSIYON_NOTU = "Direksiyon: istenen ve Teensy'ye gönderilen değer; tekerin gerçek açısı ölçülmüyor (sensör yok)."
-TEENSY_DUZ = 82          # duz_direksiyon 84 → 5'lik blok → 82 (Teensy'ye giden)
 
 
 def _yaw(q):
@@ -69,6 +71,7 @@ class SurusModulu(Modul):
         r.abone("lok_poz", PoseStamped, "/lokalizasyon/poz")
         r.abone("rota_komut", RotaKomutu, "/rota/komut")
         r.abone("rota_durum", String, "/rota/durum")
+        r.abone("arac_komut", AracKomutu, "/arac/komut")
         r.abone("gonderilen", AracKomutu, "/arac/gonderilen")
         self.takip = AdimTakip()
         self.secim = None          # çalışan sistemin seçimi
@@ -80,6 +83,7 @@ class SurusModulu(Modul):
         self._harita_yuklu = None
         self._sistem_turu = "birincil"
         self._olculer = None       # arac_olculeri.yaml (aracın önü çizimi)
+        self._duz = None           # lidar_surus_params.yaml: duz_direksiyon
         s.sistem.degisti.connect(self._sistem_degisti)
 
     # =====================================================================
@@ -206,8 +210,11 @@ class SurusModulu(Modul):
         k2.icerik.addWidget(self.tuval, 1)
         self.on = OnTuvali()
         k2.icerik.addWidget(self.on, 1)
-        self.tablo = DegerTablosu(["Direksiyon", "Rota", "Konum"])
-        self.tablo.setToolTip(DIREKSIYON_NOTU)
+        self.tablo = DegerTablosu(["Rota", "Konum"])
+        self.direksiyon = DireksiyonGostergesi()
+        self.direksiyon.setToolTip("Dolu daire: Teensy'ye giden değer. Üçgen: hesaplanan komut (histerezisten önce).\n"
+                                   + DIREKSIYON_NOTU)
+        k2.icerik.addWidget(self.direksiyon)
         alt = QHBoxLayout()
         alt.setSpacing(16)
         alt.addWidget(self.tablo, 1)
@@ -237,6 +244,12 @@ class SurusModulu(Modul):
                 get_package_share_directory("robotaksi_baslat"), "config", "arac_olculeri.yaml"))
         except Exception:  # noqa: BLE001  (çizilemez; başlatma kontrolü ayrıca söyler)
             self._olculer = None
+        try:
+            with open(os.path.join(get_package_share_directory("lidar_surus"), "config", "lidar_surus_params.yaml"),
+                      encoding="utf-8") as f:
+                self._duz = int(yaml.safe_load(f)["lidar_surus"]["ros__parameters"]["duz_direksiyon"])
+        except Exception:  # noqa: BLE001  (gösterge düz çizgisi olmadan çizilir)
+            self._duz = None
 
     # =====================================================================
     # Seçimler
@@ -519,7 +532,7 @@ class SurusModulu(Modul):
         engel = ros.son("engel") if calisiyor and ros.taze("engel", 1.0) else None
         self._karar_goster(ros, calisiyor, duruyor, engel)
         self._on_goster(calisiyor, engel)
-        self.tablo.ayarla("Direksiyon", self._direksiyon(calisiyor))
+        self._direksiyon_goster(ros, calisiyor)
         if rota_calisiyor:
             rd, ld = ros.son("rota_durum"), ros.son("lok_durum")
             self.tablo.ayarla("Rota", rd.data if rd and ros.taze("rota_durum", 1.0) else tema.renkli("—", "silik"))
@@ -598,28 +611,25 @@ class SurusModulu(Modul):
         else:
             self.on.engel_ayarla(None, "Koridorda engel yok")
 
-    def _direksiyon(self, calisiyor):
-        if not calisiyor:
-            return tema.renkli("—", "silik")
-        ros = self.s.ros
+    def _direksiyon_goster(self, ros, calisiyor):
+        def deger(ad):
+            m = ros.son(ad) if calisiyor and ros.taze(ad, 0.5) else None
+            return m.direksiyon if m else None
+
+        hesaplanan, giden = deger("arac_komut"), deger("gonderilen")
         parca = []
-        rk = ros.son("rota_komut")
-        if self.secim and self.secim["rota"] is not None:
-            if rk and ros.taze("rota_komut", 0.5):
-                d = rk.direksiyon_derece
-                if rk.dur:
-                    parca.append(tema.renkli(f"rota DUR: {rk.sebep}", "hata"))
-                else:
-                    yon = "düz" if abs(d) < 0.05 else f"{abs(d):.1f}° {'sola' if d > 0 else 'sağa'}"
-                    parca.append(f"İstenen açı: <b>{yon}</b>")
+        if calisiyor and self.secim and self.secim["rota"] is not None:
+            rk = ros.son("rota_komut") if ros.taze("rota_komut", 0.5) else None
+            if rk is None or rk.dur:
+                parca.append("Rotanın istediği: —")
             else:
-                parca.append(tema.renkli("İstenen açı: —", "silik"))
-        g = ros.son("gonderilen")
-        if g and ros.taze("gonderilen", 0.5):
-            parca.append(f"Teensy'ye giden: <b>{g.direksiyon}</b> " + tema.renkli(f"(servo; düz ≈ {TEENSY_DUZ})", "soluk"))
-        else:
-            parca.append(tema.renkli("Teensy'ye giden: —", "silik"))
-        return ", ".join(parca)
+                d = rk.direksiyon_derece
+                yon = "düz" if abs(d) < 0.05 else f"{abs(d):.1f}° {'sola' if d > 0 else 'sağa'}"
+                parca.append(f"Rotanın istediği: {yon}")
+        for yazi, v in (("hesaplanan", hesaplanan), ("Teensy'ye giden", giden)):
+            parca.append(f"{yazi}: {'—' if v is None else v}")
+        metin = "  ·  ".join(parca)
+        self.direksiyon.ayarla(self._duz, hesaplanan, giden, metin[0].upper() + metin[1:])
 
     def kapanabilir_mi(self):
         return True, ""

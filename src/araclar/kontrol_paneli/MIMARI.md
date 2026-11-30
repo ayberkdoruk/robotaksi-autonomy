@@ -85,6 +85,7 @@ class Modul:
 | `/zed/zed_node/imu/data` | Imu | ZED wrapper | SLAM IMU hızı |
 | `/arac/baglanti` | Bool (latched) | eski_seri_node / serial_comm_node | Teensy adımı |
 | `/arac/otonom` | Bool (latched) | eski_seri_node | sürüş onayında SWA uyarısı |
+| `/arac/komut` | AracKomutu | lidar_surus | hesaplanan direksiyon |
 | `/arac/gonderilen` | AracKomutu | eski_seri_node / serial_comm_node | Teensy'ye giden direksiyon |
 | `/lidar_surus/durum` | String (`AD` / `AD: sebep`) | lidar_surus | karar, sürüş aktif mi |
 | `/lokalizasyon/durum`, `/lokalizasyon/poz` | String, PoseStamped (`harita`) | lokalizasyon_node | konum adımı, haritada araç |
@@ -99,7 +100,7 @@ class Modul:
 - PyQt5 (`python_qt_binding`): mevcut yığın; web / rqt elendi.
 - Sürüş başlatma adımları launch'ı bölmeden **bağımlılık sırasıyla doğrulama**dır (launch her şeyi aynı
   anda açar). Bir adım öncekiler tamamlanınca etkinleşir; geçmiş adım bozulursa yeniden ✗ olur.
-- Direksiyon: ölçülen açı yok. Rota takipçisinin istediği açı ve Teensy'ye giden servo değeri gösterilir;
+- Direksiyon: ölçülen açı yok. Rota takipçisinin istediği açı, hesaplanan ve Teensy'ye giden servo değeri gösterilir;
   tahmini derece gösterilmez.
 - "Sadece ZED" SLAM yok (kayıtta görüntü yok, GLIM ve lokalizasyon LiDAR'a dayalı) — ayrı proje.
 - LiDAR tarama açısı ayarı yok: araçta durmayı koridor belirliyor (`engel_node` koridorda açıyı
