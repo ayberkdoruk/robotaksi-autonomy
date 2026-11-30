@@ -125,7 +125,7 @@ kalınca **yeniden kalkar**. Sen durdurana kadar böyle devam eder.
 - Harita, GPS ya da şerit takibi kullanmaz. O an gördüğüne bakarak karar verir.
 - Engelin etrafından dolanmaz ve geri gitmez.
 - Gaz ya açık ya kapalıdır. Hızı Teensy'nin verdiği sabit gaz belirler.
-- Direksiyon sabittir: `duz_direksiyon` 79, Teensy'ye 77 olarak gider (Bölüm 4.2).
+- Direksiyon sabittir: `duz_direksiyon` 84, Teensy'ye 82 olarak gider (Bölüm 4.2).
 
 ```
 RoboSense Helios 32 ──Ethernet──► rslidar_sdk ──/rslidar_points──┬─► engel_node ──/engel/durum──┐
@@ -270,7 +270,7 @@ kalıcı değildir. Kalıcı olsun istiyorsan değeri dosyaya yaz.
 
 | Ayar | Şu an | Ne yapar |
 |---|---|---|
-| `duz_direksiyon` | 79 (Teensy'ye 77) | Araç sağa çekiyorsa küçült, sola çekiyorsa büyüt. Değer 5'lik adımlarla değişir: 74 → 72, 84 → 82 |
+| `duz_direksiyon` | 84 (Teensy'ye 82) | Araç sağa çekiyorsa küçült, sola çekiyorsa büyüt. Değer 5'lik adımlarla değişir: 79 → 77, 89 → 87 |
 | `kalkis_bekleme` | 2,0 | Yol boşalınca kaç saniye sonra kalkar |
 | `carpisma_suresi_dur` | 2,5 | Yaklaşan nesneye bu kadar saniye kalınca durur |
 | `nesne_dur_mesafesi` | ölçülerden hesaplanır | Koridordaki nesne için DUR mesafesi |

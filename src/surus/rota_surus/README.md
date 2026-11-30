@@ -12,7 +12,7 @@ LiDAR ─► lokalizasyon_node ─/lokalizasyon/poz─► rota_takip ─/rota/ko
 1. Harita seç. "hazırlanmamış" yazıyorsa **Haritayı hazırla**'ya bas (~1 dk). Bu adım
    `harita_hazirla` ile `harita.pcd` dosyasını üretir.
 2. Haritaya sol tıkla nokta ekle. Sırayla ve sadece ileri; yeşil başlangıç, kırmızı bitiş.
-   Rotanın başı aracın yanında olsun: araç rotaya 3 m'den uzaksa kalkmaz.
+   Rotanın başı aracın yanında olsun: araç rotaya 5 m'den uzaksa kalkmaz.
 3. Rotaya bir ad ver, **Kaydet**. Kayıtlar `<harita>/rotalar/<ad>.yaml` olarak saklanır.
 4. Araç kaydın başladığı yerde değilse **Aracın yerini göster**: aracın durduğu yere tıkla,
    baktığı yöne sürükle.
@@ -31,8 +31,8 @@ ile kaydı oynat.
 ## Ne zaman durur (`ROTA_DUR`, fren)
 - Rota bitti (sona 1 m kaldı).
 - Konum yok ya da KAYIP: üst üste 5 taramada harita oturmadı.
-- Araç rotadan 2 m'den fazla saptı.
-- Başlarken araç rotaya 3 m'den uzak.
+- Araç rotadan 5 m'den fazla saptı.
+- Başlarken araç rotaya 5 m'den uzak.
 - Engel kuralları da aynen geçerli: `lidar_surus` DUR / VERI_YOK.
 
 ## Bilinen sınırlar (2026-11-28)
