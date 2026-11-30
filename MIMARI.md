@@ -85,7 +85,7 @@ ZED wrapper ayrı çalışma alanında (`~/ros2_ws`); ortamı robotaksi_ws'ten *
 
 - Araçtaki firmware **eski, tek byte** (`seri:=eski` varsayılan): 201 gaz, 202 fren, 25–165 direksiyon, 204 vites **ters çevir**.
 - Otonoma her girişte vites geriye sıfırlanır; düğüm bir kez 204 gönderip ileri alır (`ileri_icin_204`).
-- Direksiyon 5'lik bloklara yuvarlanır (80–84 → 82). Düz: `duz_direksiyon` 84 → 82. ~2°'den küçük rota düzeltmesi araca ulaşmaz.
+- Direksiyon yuvarlanmaz; `eski_seri_node` histerezis uygular (son gönderilenden 2 birimden az fark gönderilmez, ~1°). Düz: `duz_direksiyon` 82. (5 byte'lık `serial_comm_node` hâlâ 5'lik bloğa yuvarlar.)
 - Firmware'de zaman aşımı yok: USB koparsa **son komut sürer**. Acil durumda kumandada **SWA → MANUEL**.
 - Otonom için iki şart: SWA = OTONOM ve `surus_aktif: true`.
 - Aynı portu kullanan arkadaş sistemi (`~/lidar_people`) ile aynı anda açılmaz.

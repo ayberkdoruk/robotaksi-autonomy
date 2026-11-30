@@ -38,7 +38,7 @@ Her 50 ms'de bir, ilk tutan kazanır:
 | `DIKKAT` | engel_node **DİKKAT** ya da koridorda `nesne_dikkat_mesafesi`'nden yakın nesne | gaz (`dikkatte_gaz_kes: true` ise gaz kesilir) |
 | `GIDIYOR` | yol boş | gaz |
 
-Direksiyon: `yon_tutma: kapali` ise hep `duz_direksiyon` (84). `lidar` / `imu` ise sürüş
+Direksiyon: `yon_tutma: kapali` ise hep `duz_direksiyon` (82). `lidar` / `imu` ise sürüş
 başladığı andaki yön hedef alınır ve sapma düzeltilir:
 `direksiyon = duz_direksiyon − yon_kazanc × (hedef_yon − yon)` (en fazla ± `yon_siniri`).
 Yön `/nesne/odometri`'den (LiDAR) ya da `imu_topic`'ten (ZED 2 IMU) okunur. Seçilen kaynak

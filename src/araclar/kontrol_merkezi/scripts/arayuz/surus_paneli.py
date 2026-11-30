@@ -43,8 +43,8 @@ def paket_var(paket):
 
 
 def teensy_acisi(d):
-    """eski_seri_node / serial_comm_node ile aynı: 5'lik blok (80..84 -> 82), 25..165."""
-    return 25 if d <= 25 else 165 if d >= 165 else d // 5 * 5 + 2
+    """eski_seri_node'un sınırı: 25..165 (yuvarlama yok)."""
+    return max(25, min(165, d))
 
 
 def _surus_ayar_dosyasi():
@@ -140,8 +140,8 @@ class SurusPaneli(QWidget):
         self.duz.setRange(25, 165)
         self.duz.setKeyboardTracking(False)   # yazarken her rakamda değil, Enter / ok tuşunda
         self.duz.setToolTip("Araç düz giderken direksiyon (25 sol .. 165 sağ). Araç sağa çekiyorsa "
-                            "küçült, sola çekiyorsa büyüt (5'er adım). Çalışırken de değiştirilebilir.")
-        self.duz.setValue(duz_oku() or 84)
+                            "küçült, sola çekiyorsa büyüt (en az 2'şer). Çalışırken de değiştirilebilir.")
+        self.duz.setValue(duz_oku() or 82)
         self.duz.valueChanged.connect(self._duz_degisti)
         direksiyon.addWidget(self.duz)
         self.duz_bilgi = etiket("", "soluk")

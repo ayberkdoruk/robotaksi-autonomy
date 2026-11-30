@@ -6,11 +6,11 @@ lidar_surus:
     # Açılışta FREN. Kalkmak için: ros2 param set /lidar_surus surus_aktif true
     surus_aktif: false
 
-    # Düz gitmek için direksiyon (Teensy birimi, 25 sol .. 165 sağ). Ekipte düz = 84 kabul
-    # ediliyor; serial_comm 5'lik bloğa yuvarladığı için Teensy'ye 82 gider.
-    # Araç bir yana çekiyorsa burayı değiştirin (5'er adım: 79 -> 77, 89 -> 87 ...).
+    # Düz gitmek için direksiyon (Teensy birimi, 25 sol .. 165 sağ). Teensy'ye
+    # yuvarlanmadan gider (eski_seri_node; son değerden 2 birimden az farklıysa eskisi kalır).
+    # Araç bir yana çekiyorsa burayı değiştirin (sağa çekiyorsa küçült; en az 2'şer birim).
     # Kontrol Merkezi > Başlat > "Düz direksiyon" da bu satırı yazar.
-    duz_direksiyon: 84        # Kontrol Merkezi'nden ayarlandı (Teensy'ye 82 gider)
+    duz_direksiyon: 82        # eskiden 84 yazılıp 82'ye yuvarlanıyordu; araca giden aynı
 
     # Hangi algılama kullanılsın? Kullanılan bir topic veri_zaman_asimi'ndan uzun süre
     # gelmezse araç FREN yapar (LiDAR ya da düğüm düşerse araç durur).
@@ -56,5 +56,5 @@ lidar_surus:
     # Seçilen kaynak veri_zaman_asimi'ndan uzun süre gelmezse araç FREN yapar.
     yon_tutma: "kapali"
     yon_kazanc: 1.0          # 1 derece sapmada direksiyon kaç birim düzeltilsin
-    yon_siniri: 15           # en fazla bu kadar birim düzeltme (direksiyon 84 ± 15)
+    yon_siniri: 15           # en fazla bu kadar birim düzeltme (direksiyon 82 ± 15)
     imu_topic: "/zed/zed_node/imu/data"

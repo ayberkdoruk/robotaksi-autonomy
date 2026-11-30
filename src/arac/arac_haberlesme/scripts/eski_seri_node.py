@@ -43,15 +43,13 @@ from std_msgs.msg import Bool, String
 
 GAZ, FREN, VITES = 201, 202, 204
 DUZ = 82
+HISTEREZIS = 2          # direksiyon birimi
 
 
-def yuvarla(d: int) -> int:
-    """serial_comm_node ile aynı: 5'lik blok (80..84 -> 82), 25..165."""
-    if d <= 25:
-        return 25
-    if d >= 165:
-        return 165
-    return d // 5 * 5 + 2
+def histerezis(d: int, son: int) -> int:
+    """25..165. Son gönderilenden HISTEREZIS'ten az farklıysa eskisi kalır (motor küçük oynamada titremesin)."""
+    d = max(25, min(165, d))
+    return d if abs(d - son) >= HISTEREZIS else son
 
 
 def main() -> None:
@@ -88,7 +86,7 @@ def main() -> None:
         log.info(f'Teensy baglandi (ESKI tek byte protokol): {port}')
         baglanti_pub.publish(Bool(data=True))
 
-    s = {'komut': None, 'komut_t': None, 'son': None, 'tazele_t': 0.0, 'bayat': False,
+    s = {'steer': DUZ, 'komut': None, 'komut_t': None, 'son': None, 'tazele_t': 0.0, 'bayat': False,
          'satir_t': 0.0, 'geri_uyari': False, 'aktif': False, 'vites_gonder': False,
          'uc_goruldu': False, 'son_uc': -1e9, 'bekle': 0.0}
 
@@ -149,7 +147,7 @@ def main() -> None:
             log.warn(f'/arac/komut {zaman_asimi:.2f} sn gelmedi -> FREN')
         s['bayat'] = bayat
         gaz = not bayat and k.gaz and not k.fren
-        steer = DUZ if bayat else yuvarla(int(k.direksiyon))
+        steer = s['steer'] = DUZ if bayat else histerezis(int(k.direksiyon), s['steer'])
         if k is not None and k.geri and not s['geri_uyari']:
             log.error('Geri vites istendi: eski protokolde GONDERILMIYOR (204 vites degistirir)')
             s['geri_uyari'] = True

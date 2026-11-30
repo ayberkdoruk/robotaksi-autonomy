@@ -26,7 +26,8 @@ fren, Teensy yokken masada deneme (`kuru_calisma`).
 | `serial_comm_node` kapandı / USB koptu | Teensy 300 ms paket alamayınca kendisi frenler |
 
 Paket: `0xAA | direksiyon(25–165) | bayraklar | (direksiyon ^ bayraklar) | 0x55`, bayraklar
-bit0 = gaz, bit1 = fren, bit2 = geri. Otonom direksiyon 5'lik bloklara yuvarlanır (84 → 82).
+bit0 = gaz, bit1 = fren, bit2 = geri. Otonom direksiyon 5'lik bloklara yuvarlanır (84 → 82); yalnız bu düğümde. `eski_seri_node` yuvarlamaz,
+histerezis kullanır (son gönderilenden 2 birimden az farklıysa eskisi kalır).
 
 ## Topic'ler
 
