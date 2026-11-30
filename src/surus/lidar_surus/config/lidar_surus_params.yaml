@@ -9,13 +9,26 @@ lidar_surus:
     # Düz gitmek için direksiyon (Teensy birimi, 25 sol .. 165 sağ). Ekipte düz = 84 kabul
     # ediliyor; serial_comm 5'lik bloğa yuvarladığı için Teensy'ye 82 gider.
     # Araç bir yana çekiyorsa burayı değiştirin (5'er adım: 79 -> 77, 89 -> 87 ...).
-    duz_direksiyon: 84
+    # Kontrol Merkezi > Başlat > "Düz direksiyon" da bu satırı yazar.
+    duz_direksiyon: 84        # Kontrol Merkezi'nden ayarlandı (Teensy'ye 82 gider)
 
     # Hangi algılama kullanılsın? Kullanılan bir topic veri_zaman_asimi'ndan uzun süre
     # gelmezse araç FREN yapar (LiDAR ya da düğüm düşerse araç durur).
     engel_kullan: true        # /engel/durum: yelpazede DUR -> dur (mesafe engel_node'da: dur_mesafesi)
     nesne_kullan: true        # /nesne/liste: yol koridorundaki nesneler (yaya, araç, kutu...)
     veri_zaman_asimi: 0.5     # saniye
+
+    # --- ZED 2 (/zed_alan/durum, zed_algilama/zed_alan_node) ---
+    # Launch bunu zed:= argümanından verir (varsayılan zed:=true); buradaki değer yok sayılır.
+    # ZED alanı (açı / mesafe) zed_algilama/config/zed_alan_params.yaml'da:
+    #   ros2 param set /zed_alan gorus_genisligi 40.0
+    # LiDAR önceliklidir: LiDAR önü boş derken ZED alanında yeni bir yaya / araç görünürse araç
+    # zed_bekleme saniye durur, sonra ZED hâlâ görse de kalkar. ZED alanı bir kez boşalana kadar
+    # aynı algı aracı yeniden durdurmaz. LiDAR da görüyorsa LiDAR kuralı geçerli (boşalana kadar dur).
+    # ZED kör ise (karanlık / güneş / lens kapalı) ZED yok sayılır, sadece LiDAR ile gidilir.
+    # LiDAR kör ise (engel_node kor_kontrol: önde zemin görülmüyor) VERI_YOK -> fren.
+    zed_kullan: true
+    zed_bekleme: 2.0          # saniye
 
     # Yol koridorundaki (nesne_node: koridor_genislik x koridor_uzunluk) nesneler için.
     # Mesafeler LiDAR'dan ölçülür. arac_olculeri.yaml doluysa launch nesne_dur_mesafesi ve nesne_dikkat_mesafesi'ni oradan

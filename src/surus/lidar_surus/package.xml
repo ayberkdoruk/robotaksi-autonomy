@@ -19,6 +19,10 @@
   <exec_depend>rslidar_sdk</exec_depend>
   <exec_depend>lidar_algilama</exec_depend>
   <exec_depend>arac_haberlesme</exec_depend>
+  <exec_depend>zed_algilama</exec_depend>
+  <exec_depend>rviz2</exec_depend>
+  <!-- zed:=true için ZED wrapper (zed_wrapper) gerekir; ~/ros2_ws'te derlenir, burada listelenmez
+       (ZED SDK + CUDA ister, CI'da kurulamaz) -->
   <exec_depend>robotaksi_baslat</exec_depend>
   <exec_depend>python3-yaml</exec_depend>
   <exec_depend>launch</exec_depend>

@@ -1,236 +1,418 @@
-# Nasıl çalışır: LiDAR ile sürüş (düz git, engel / yaya görünce dur)
+# Nasıl çalışır: LiDAR (+ ZED 2) ile sürüş (düz git, engel / yaya görünce dur)
 
-1. [Kısaca](#1-kısaca)
-2. [Algoritma adım adım](#2-algoritma-adım-adım)
-3. [LiDAR aracın önünü nereden biliyor?](#3-lidar-aracın-önünü-nereden-biliyor)
-4. [ÖNCE: Teensy'deki firmware](#4-önce-teensydeki-firmware)
-5. [Kurulum](#5-kurulum)
-6. [Araç ölçüleri](#6-araç-ölçüleri)
-7. [Araçta çalıştırma, adım adım](#7-araçta-çalıştırma-adım-adım)
-8. [Araç başında ayar yapma (deneme-yanılma)](#8-araç-başında-ayar-yapma-deneme-yanılma)
-9. [Düz gitme (yön tutma)](#9-düz-gitme-yön-tutma)
-10. [LiDAR ve araç olmadan, masada deneme](#10-lidar-ve-araç-olmadan-masada-deneme)
-11. [Sorun giderme](#11-sorun-giderme)
-12. [Deneme sırası](#12-deneme-sırası-atlamadan)
+## ▶ ARAÇ BAŞINDA: ÇALIŞTIRMA
+
+### Başlamadan önce
+1. Arkadaşın sistemi (`~/lidar_people/arac/arac_baslat.sh`) **kapalı** olsun. İkisi aynı Teensy
+   portunu kullanır, aynı anda çalıştırılmaz.
+2. Kablolar takılı olsun:
+   - LiDAR: güç + Ethernet,
+   - Teensy: USB,
+   - ZED (varsa): USB 3, mavi port.
+3. RC kumanda (RadioLink T8FB) açık, **SWA = MANUEL** olsun.
+4. İlk deneme **teker havadayken** yapılmalı. Tekerlerin **ileri** döndüğünü gör.
+
+### Terminal 1: sistemi aç (algılama başlar, araç frende bekler)
+
+```bash
+ros2 launch lidar_surus lidar_surus.launch.py zed:=false kumanda:=false    # ZED YOKSA
+ros2 launch lidar_surus lidar_surus.launch.py kumanda:=false               # ZED TAKILIYSA
+```
+
+Bu tek komut şunları açar: LiDAR sürücüsü, algılama (`engel_node`, `nesne_node`), varsa ZED,
+Teensy bağlantısı, karar düğümü (`lidar_surus`) ve RViz. Terminalde şu satırları gör:
+
+| Satır | Anlamı |
+|---|---|
+| `Arac olculeri uygulandi` ve altındaki liste | Araç ölçüleri okundu |
+| `Teensy baglandi (ESKI tek byte protokol): /dev/serial/by-id/...Teensyduino...` | Teensy'ye bağlandı |
+| `BEKLIYOR ... [gaz=0 fren=1]` | Sistem hazır, araç frende |
+
+`kumanda:=false` **her zaman** yazılır. RC kumanda Teensy'ye bağlı, bilgisayar onu görmez.
+`zed:=false` yazmayı unutursan ve ZED takılı değilse, araç sürekli `VERI_YOK: /zed_alan/durum
+gelmiyor` der ve hiç kalkmaz. Ctrl+C ile kapatıp `zed:=false` ile yeniden aç.
+
+### Kumanda: SWA'yı OTONOM'a al
+
+Terminal 1'de şu satır çıkmalı:
+
+```
+Teensy OTONOM'a gecti -> FREN + VITES (204): ILERI. 1.5 sn frende bekleniyor
+```
+
+Bu satır, aracın ileri vitese alındığını gösterir. Araç hâlâ frendedir, çünkü
+`surus_aktif` henüz kapalı.
+
+### Terminal 2: otonom sürüşü başlat
+
+```bash
+ros2 param set /lidar_surus surus_aktif true
+```
+
+Araç 2 sn bekler. Yol boşsa Terminal 1'de `-> Teensy GAZ (201)` çıkar ve araç **ileri**
+gider:
+- Önüne engel ya da yaya gelince fren yapar (`DUR: ...`).
+- Yol 2 sn boş kalınca yeniden kalkar.
+- Sen durdurana kadar devam eder, süre sınırı yok.
+
+### Durdurmak için
+
+| Nasıl | Ne olur |
+|---|---|
+| Kumandada **SWA → MANUEL** (acil durumda bunu yap) | Araç hemen kumandaya geçer, kumandayla fren yap |
+| Terminal 2: `ros2 param set /lidar_surus surus_aktif false` | Bilgisayar fren gönderir, araç durur |
+| Terminal 1: Ctrl+C | Sistem kapanır, kapanırken fren + düz direksiyon gönderir |
+
+**Yeniden sürmek için:** SWA → MANUEL → OTONOM, sonra `surus_aktif true`.
+
+### Terminal 1'de neye bakacaksın
+
+| Gördüğün | Anlamı / ne yapacaksın |
+|---|---|
+| SWA'yı OTONOM'a alınca `Teensy OTONOM'a gecti -> ... 204` çıkıyor | Normal yol. Araç ileri gider |
+| Bu satır yok, ama `surus_aktif true` deyince `VITES (204) ... yedek yol` çıkıyor | Teensy otonoma geçtiğini bildirmiyor. Araç yine ileri gider. Ama **her sürüşten önce SWA'yı MANUEL → OTONOM al.** Bunu atlayıp SWA otonomdayken `surus_aktif`'i kapatıp açarsan araç geri kalkar |
+| Araç **geri** gidiyor | Hemen SWA → MANUEL. [`arac_params.yaml`](src/arac/arac_haberlesme/config/arac_params.yaml)'da `ileri_icin_204: false` yap ve yeniden dene (Teensy'de düzeltilmiş firmware olabilir, Bölüm 3) |
+| `[TX] ESKI gaz=1 ...` var ama araç gitmiyor | SWA manuelde kalmış olabilir |
+| Sürekli `VERI_YOK: ...` | Bir sensörün verisi gelmiyor. Sebebi satırda yazar (Bölüm 7) |
+| Önünde kimse yokken `DUR: engel 0.4 m` | LiDAR aracın kendisini görüyor: `lidar_on_tampon` (Bölüm 4.1) |
+
+### Terminal 3 (isteğe bağlı): izle ya da kayıt al
+
+```bash
+ros2 topic echo /lidar_surus/durum std_msgs/msg/String           # karar + sebep, satır satır
+ros2 topic echo /arac/gonderilen robotaksi_msgs/msg/AracKomutu   # Teensy'ye giden gaz / fren / direksiyon
+```
+
+Sürerken kayıt almak için (sonra masada oynatıp ayar yaparız):
+
+```bash
+K=~/robotaksi_kayitlar/$(date +%F_%H-%M-%S)_surus
+ros2 bag record -s mcap --storage-preset-profile zstd_fast -o $K \
+  /rslidar_points /engel/durum /nesne/liste /nesne/odometri \
+  /lidar_surus/durum /arac/komut /arac/gonderilen
+# ZED açıksa sona ekle: /zed_alan/durum
+```
+
+Kaydı bitirmek için Ctrl+C yap ve `Recording stopped` yazana kadar bekle. Sonra, launch hâlâ
+açıkken ayarları da kaydet:
+
+```bash
+ros2 param dump /lidar_surus > $K/lidar_surus_param.yaml
+```
+
+Kayıt dakikada ~450 MB yer tutar. Kısa kayıtlar al, boş yeri `df -h ~` ile kontrol et.
 
 ---
 
-## 1. Kısaca
+## İçindekiler
 
-Araç **düz gider. Önündeki yolda engel ya da yaya görünce fren yapar. Yol 2 saniye boş kalınca
-yeniden kalkar.** Bunu sen `surus_aktif false` diyene kadar tekrarlar.
+1. [Sistem nasıl çalışıyor](#1-sistem-nasıl-çalışıyor)
+2. [Karar: gaz mı fren mi](#2-karar-gaz-mı-fren-mi)
+3. [Teensy'ye ne gidiyor](#3-teensyye-ne-gidiyor)
+4. [Ayarlar](#4-ayarlar)
+5. [ZED](#5-zed)
+6. [Masada deneme (kayıtla)](#6-masada-deneme-kayıtla)
+7. [Sorun giderme](#7-sorun-giderme)
+8. [Kurulum](#8-kurulum)
 
-- Harita, SLAM ya da GPS **kullanmaz**. Nerede olduğunu bilmez, bilmesine de gerek yok.
-  O an gördüğüne bakıp karar verir.
-- Şerit takip etmez, engelin etrafından dolanmaz, geri gitmez.
-- Hız ayarı yok: gaz ya açık ya kapalı. Hızı Teensy'nin verdiği sabit gaz belirler.
-- Direksiyon ya sabittir (84) ya da yön tutma açıksa sapmayı düzeltir (Bölüm 9).
+---
+
+## 1. Sistem nasıl çalışıyor
+
+Araç **düz gider**. Önündeki yolda engel ya da yaya görünce **fren** yapar. Yol 2 saniye boş
+kalınca **yeniden kalkar**. Sen durdurana kadar böyle devam eder.
+
+- Harita, GPS ya da şerit takibi kullanmaz. O an gördüğüne bakarak karar verir.
+- Engelin etrafından dolanmaz ve geri gitmez.
+- Gaz ya açık ya kapalıdır. Hızı Teensy'nin verdiği sabit gaz belirler.
+- Direksiyon sabittir: `duz_direksiyon` 79, Teensy'ye 77 olarak gider (Bölüm 4.2).
 
 ```
 RoboSense Helios 32 ──Ethernet──► rslidar_sdk ──/rslidar_points──┬─► engel_node ──/engel/durum──┐
                                                                  └─► nesne_node ──/nesne/liste──┤
-                                                                     (+ /nesne/odometri)        ▼
-Logitech F710 ──► gamepad_node ──/gamepad/state──┐                                         lidar_surus
-                                                 ▼                                              │
-                       Teensy ◄──USB seri, 50 Hz── serial_comm_node ◄────────/arac/komut────────┘
+ZED 2 ──USB 3──► zed_wrapper ──► zed_alan ──/zed_alan/durum (varsa)────────────────────────────┤
+                                                                                                ▼
+                                                                                           lidar_surus
+                                                                                                │ /arac/komut
+RadioLink T8FB ~~RC~~► alıcı ──► Teensy ◄──USB, tek byte── serial_comm_node (eski_seri) ◄───────┘
+(SWA = manuel / otonom)
 ```
 
-| Düğüm | Paket | Görevi |
-|---|---|---|
-| `rslidar_sdk_node` | `rslidar_sdk` | LiDAR sürücüsü: saniyede 10 kez 360° nokta bulutu |
-| `engel_node` | `lidar_algilama` | Önündeki yelpazede engel var mı: GÜVENLİ / DİKKAT / DUR |
-| `nesne_node` | `lidar_algilama` | Nesneleri tek tek bulur, takip eder; yol koridorundakileri ve hareket edenleri yayınlar |
-| `lidar_surus` | `lidar_surus` | Karar: gaz mı fren mi, direksiyon kaç |
-| `serial_comm_node` | `arac_haberlesme` | Teensy'ye yazan **tek** düğüm. Kumandayı ve `/arac/komut`'u birleştirir |
-| `gamepad_node` | `arac_haberlesme` | Kumandayı okur (LB = manuel ↔ otonom) |
-
----
-
-## 2. Algoritma adım adım
-
-### 2.1 LiDAR ne görüyor?
-
-LiDAR saniyede 10 kez etrafını 360° tarar ve ~40 bin noktalık bir bulut verir. Her noktanın
-konumu **LiDAR'ın kendi eksenlerinde** yazılır:
-
-- **x = LiDAR'ın önü**, **y = solu**, **z = yukarısı**, birim metre, LiDAR'ın merkezi (0, 0, 0).
-- Açılar x ekseninden ölçülür: 0° = ön, +90° = sol, −90° = sağ, 180° = arka.
-
-Bütün algılama bu eksenlerle çalışır. Bu yüzden LiDAR'ın x ekseni aracın önüne bakmalı
-(Bölüm 3).
-
-Yukarıdan bakınca iki ayrı kontrol alanı var:
-
-```
-                       ▲ x (aracın önü)
-          DİKKAT  .    |    .                  ┌───────┐
-                .  \   |   /  .                │koridor│  nesne_node: yol koridoru
-        DUR    .    \  |  /    .               │ (dik- │  (dikdörtgen: araç genişliği
-              .  ___ \ | / ___  .              │dörtgen│   + iki yanda pay, ~8 m ileri)
-                    yelpaze                    │       │
-                (engel_node, pasta dilimi)     │       │
-                       [L] ◄── LiDAR           └──[L]──┘
-                    ┌───────┐                   ┌───────┐
-                    │ araç  │                   │ araç  │
-                    └───────┘                   └───────┘
-```
-
-### 2.2 `engel_node`: önümde bir şey var mı? (her taramada, 10 Hz)
-
-1. **Süzgeç.** Şu noktalar atılır:
-   - LiDAR'a `min_mesafe`'den yakın olanlar (aracın kendi kaputu),
-   - yükseklik bandının dışında kalanlar: `z_min`'in altı (zemin) ve `z_max`'ın üstü (dal, tavan),
-   - yelpazenin dışında kalanlar (`merkez_aci` yönünde, `gorus_genisligi` genişliğinde),
-   - `dikkat_mesafesi`'nden uzak olanlar.
-2. **Gürültüye karşı.** Kalan nokta sayısı `min_nokta_sayisi`'ndan (10) azsa engel yok sayılır:
-   toz, yağmur damlası ya da tek tük yansıma aracı durdurmasın. Mesafe olarak en yakın tek nokta
-   değil, **en yakın 10. nokta** alınır.
-3. **Karar.** Bu mesafe `dur_mesafesi`'nden kısaysa **DUR**, `dikkat_mesafesi`'nden kısaysa
-   **DİKKAT**, değilse **GÜVENLİ**. Sınırda titremesin diye 10 cm pay (histerezis) var. Örneğin
-   DUR 3,2 m ise, DUR'dan çıkmak için engelin 3,3 m'ye uzaklaşması gerekir.
-4. Sonuç `/engel/durum`'a yazılır: karar, mesafe ve kararı veren nokta.
-
-Bu hızlı ve basit bir kontrol. Nesnenin ne olduğuna bakmaz: yelpazede yeterince nokta varsa durur.
-
-### 2.3 `nesne_node`: önümdeki şeyler ne, hareket ediyorlar mı? (10 Hz)
-
-1. **Gövde kutusu:** aracın kendi üstüne düşen noktalar silinir. Ardından bulut seyreltilir
-   (`voxel_boyu`).
-2. **Zemin:** yer düzlemi otomatik bulunur (RANSAC). Zemindeki noktalar atılır. Zemin
-   ayrıldığı için alçak nesneler de görülür.
-3. **Aracın hareketi (LiDAR odometrisi):** art arda gelen taramalar üst üste oturtularak aracın
-   ne kadar gittiği ve döndüğü bulunur (`/nesne/odometri`). Böylece araç giderken duran
-   nesneler "geriye kayıyor" sanılmaz.
-4. **Hareket testi:** bir noktanın şu an bulunduğu yer, 0,3–1 saniye önceki taramalarda boş
-   görülmüşse (ışın oradan geçip arkaya çarpmışsa), o nokta hareketlidir.
-5. **Kümeleme:** birbirine yakın noktalar tek nesne sayılır. 5 noktadan küçük kümeler gürültü
-   kabul edilir.
-6. **Kutu ve etiket:** her nesneye bir kutu çizilir ve şekline göre kaba bir etiket verilir:
-   - `yaya_adayi`: tepesi yerden 1,0–2,1 m ve tabanı en fazla 1,2 × 1,0 m,
-   - `yapi`: uzun ve ince (duvar),
-   - `engel`: geri kalan her şey.
-7. **Takip:** nesneler turdan tura eşleştirilir. Her birine numara verilir, hızı ve **çarpışma
-   süresi** hesaplanır.
-8. **Yayın** (`/nesne/liste`): **yol koridorundaki her şey** (duruyor olsa bile) ve **hareket
-   eden her şey**. Duvar, park etmiş araç gibi yolun dışında duran şeyler yayınlanmaz.
-
-### 2.4 `lidar_surus`: gaz mı, fren mi? (saniyede 20 kez)
-
-Yukarıdan aşağı ilk tutan kural kazanır:
-
-| Sıra | Durum | Ne zaman | Araca |
-|---|---|---|---|
-| 1 | `BEKLIYOR` | `surus_aktif` false (açılışta böyle) | fren |
-| 2 | `SURE_DOLDU` | `azami_surus_suresi` doldu | fren |
-| 3 | `VERI_YOK` | LiDAR / algılama / yön verisi yarım saniyedir gelmiyor | fren |
-| 4 | `DUR` | `engel_node` DUR diyor **ya da** yol koridorunda `nesne_dur_mesafesi`'nden yakın nesne var **ya da** koridordaki bir nesneye çarpmaya `carpisma_suresi_dur`'dan (2,5 sn) az kaldı | fren |
-| 5 | `KALKIS_BEKLE` | son DUR / VERI_YOK'tan ya da başlatmadan beri 2 sn geçmedi | fren |
-| 6 | `DIKKAT` | `engel_node` DİKKAT diyor ya da koridorda `nesne_dikkat_mesafesi`'nden yakın nesne var | gaz (istersen kesilir: `dikkatte_gaz_kes`) |
-| 7 | `GIDIYOR` | yol boş | gaz |
-
-Önemli noktalar:
-
-- **Etiket karar vermez.** Yaya, kutu ya da koni fark etmez. Koridorda yeterince yakınsa
-  durur. "Yaya mı engel mi" sorusu sadece ekranda bilgi için var.
-- **Yaya önünde durduğu sürece araç kalkmaz.** Her turda yeniden DUR denir. Yaya çekilince
-  2 sn bekler, sonra kalkar.
-- **Çarpışma süresi:** sana doğru yürüyen bir yaya daha uzaktayken de durdurur. Duran bir
-  engele 1 m/s ile yaklaşırken çoğunlukla önce mesafe kuralı tutar.
-- Yolun kenarındaki bir yaya koridorda değilse ve yelpazede DUR mesafesinden yakın değilse
-  araç durmaz.
-
-### 2.5 `serial_comm_node`: Teensy'ye ne gidiyor? (saniyede 50 kez)
-
-| Durum | Teensy'ye giden |
+| Düğüm | Görevi |
 |---|---|
-| Kumanda bağlı, **LB = MANUEL** | Her şey kumandadan |
-| Kumanda bağlı, **LB = OTONOM** ya da kumanda hiç bağlanmadı | `lidar_surus`'un komutu |
-| Kumanda OTONOM'dayken koptu | `lidar_surus`'un komutu (yarış turu kumanda parazitinden ölmesin) |
-| Kumanda MANUEL'deyken koptu | **fren** |
-| `lidar_surus` 0,3 sn komut göndermedi (çöktü / dondu) | **fren** |
-| `serial_comm_node` kapandı / USB koptu | Teensy 300 ms sonra kendisi frenler (firmware'e bağlı, Bölüm 4) |
+| `rslidar_sdk` | LiDAR sürücüsü. Saniyede 10 kez 360° nokta bulutu verir |
+| `engel_node` | Önümdeki koridorda bir şey var mı? Kararı GÜVENLİ / DİKKAT / DUR |
+| `nesne_node` | Nesneleri tek tek bulur ve takip eder. Yol koridorundaki ve hareket eden nesneleri bildirir |
+| `zed_alan` | ZED görüntüsünde, seçilen alanda yaya / araç var mı (sadece ZED takılıysa) |
+| `lidar_surus` | Karar düğümü: gaz mı fren mi (Bölüm 2) |
+| `serial_comm_node` | Teensy'ye yazan **tek** düğüm (Bölüm 3) |
 
-Paket 5 byte: `0xAA | direksiyon (25–165) | bayraklar (gaz, fren, geri) | sağlama | 0x55`.
-Otonom direksiyon 5'lik bloklara yuvarlanır (84 → 82).
+**Manuel / otonom seçimini bilgisayar değil Teensy yapar.** Teensy kumandanın **SWA (CH7)**
+anahtarına bakar:
+- **MANUEL:** araç RC kumandayla sürülür, bilgisayarın gönderdikleri yok sayılır.
+- **OTONOM:** bilgisayarın komutu uygulanır.
 
----
+Bilgisayar SWA'nın konumunu bilmez. Bu yüzden otonom için **iki şart** var: SWA = OTONOM ve
+`surus_aktif true`.
 
-## 3. LiDAR aracın önünü nereden biliyor?
+### Ne neyi görüyor
 
-**Otomatik bilmiyor.** LiDAR'ın bir "önü" var: gövdesinin x ekseni. Bu, cihazın nasıl
-takıldığına bağlı. Sistem "aracın önü = LiDAR'ın x ekseni" diye kabul eder:
+LiDAR'ın x ekseni aracın önü kabul edilir. Bütün algılama iki alana bakar:
 
-- `engel_node`'un yelpazesi `merkez_aci: 0` ile LiDAR'ın x yönüne bakar,
-- `nesne_node`'un yol koridoru **her zaman** LiDAR'ın x yönündedir. Bunun ayarı yok.
-
-O yüzden **LiDAR'ı x ekseni aracın önüne bakacak şekilde tak.** Sadece `merkez_aci`'yı
-çevirmek yetmez: yelpaze döner ama yol koridoru dönmez. Atölyedeki eski ayarlarda
-`merkez_aci: -137` vardı, çünkü LiDAR masada yan duruyordu. Araçta bu ayar uygulanmaz,
-araç ölçüleri dosyası yönü 0'a çeker.
-
-**Nasıl kontrol edersin** (sistem açıkken, araç dururken):
-
-1. Biri aracın **tam önünde**, 3–4 m ileride dursun.
-2. RViz'de (Bölüm 7.4) o kişinin noktaları LiDAR'ın **kırmızı ekseni / beyaz ok** yönünde
-   görünmeli. Panelin yukarıdan bakış çiziminde de aracın önünde görünmeli.
-3. Ya da terminalden: `ros2 topic echo /engel/durum`. Kişi yelpazedeyken `engel_noktasi`'nda
-   **x artı** ve **y sıfıra yakın** olmalı. y artıysa kişi solda, eksiyse sağda görünüyor demektir.
-4. Kişi aracın sağında ya da arkasında görünüyorsa: LiDAR'ı yuvasında, kişi önde görünene kadar
-   çevir.
+- **`engel_node`:** önde, aracın genişliği + iki yanda 0,35 m'lik bir koridor (1,95 m).
+  - Koridordaki en yakın engelin mesafesine bakar ve DUR / DİKKAT / GÜVENLİ der.
+  - Gürültü sayılmasın diye en az 10 nokta gerekir.
+  - Zemin, kaputun önü ve dal gibi yüksek şeyler hesaba katılmaz.
+- **`nesne_node`:** nesneleri kümeler, takip eder, hızını ve çarpışma süresini hesaplar.
+  - Yol koridorundaki her şeyi ve hareket eden her şeyi bildirir.
+  - "Yaya / engel" etiketi sadece ekranda bilgi içindir. Durma kararını etiket değil mesafe verir.
+- **Kör LiDAR:** önde zemin görünmüyorsa (LiDAR'ın önü kapalı ya da LiDAR kaymışsa) araç
+  fren yapar. Ekranda `VERI_YOK: LiDAR kor` yazar.
 
 ---
 
-## 4. ÖNCE: Teensy'deki firmware
+## 2. Karar: gaz mı fren mi
 
-`serial_comm_node` 5 byte'lık paket gönderiyor. Teensy'de **bu protokolü anlayan firmware**
-yüklü olmalı.
+`lidar_surus` saniyede 20 kez karar verir. Tabloda yukarıdan aşağı bakılır, ilk tutan kural
+geçerli olur:
 
-⚠️ `~/Downloads/ovatson_icerik/29.06/teensy_gomulu_duzeltilmis.ino` **bu firmware DEĞİL**:
-
-| | Eski `.ino` | `serial_comm_node`'un beklediği |
+| Durum | Ne zaman | Araca |
 |---|---|---|
-| Komut | Tek byte: `201` gaz, `202` fren, `204` vites, `205` boşta, `25–165` direksiyon | 5 byte'lık çerçeve |
-| Manuel / otonom seçimi | RC alıcının 7. kanalı | Gamepad LB, bilgisayar üzerinden |
-| Paket gelmezse | Hiçbir şey yapmaz, **son komut sürer** | 300 ms sonra fren |
+| `BEKLIYOR` | `surus_aktif` false (açılışta böyle) | fren |
+| `VERI_YOK` | LiDAR / algılama / ZED verisi yarım saniyedir gelmiyor ya da LiDAR kör | fren |
+| `DUR` | Engel ya da koridordaki bir nesne çok yakın, ya da ona çarpmaya 2,5 sn'den az kaldı | fren |
+| `ZED_DUR` | LiDAR boş ama ZED alanında **yeni** bir yaya / araç var. 2 sn durur, sonra kalkar | fren |
+| `KALKIS_BEKLE` | Son DUR'dan ya da `surus_aktif true`'dan beri 2 sn geçmedi | fren |
+| `DIKKAT` | Engel DİKKAT mesafesinde | gaz |
+| `GIDIYOR` | Yol boş | gaz |
 
-Eski firmware'e bizim paketlerimiz giderse her byte ayrı bir komut sanılır: direksiyon
-titrer, gaz ve fren hiç gitmez. Araçtaki güncel firmware'i ekipten iste (kodda adı
-`robotaxi_gamepad.ino` diye geçiyor). Doğrulanana kadar araçla sadece masada ve teker havadayken
-dene (Bölüm 12, 1. ve 2. adım).
+**Şu anki mesafeler (LiDAR'dan):**
+- **DUR 3,6 m**, yani ön tampona 3,0 m kala,
+- **DİKKAT 5,6 m**, yani ön tampona 5,0 m kala.
+
+Yaya önünde durduğu sürece araç kalkmaz. Yaya çekilince 2 sn bekler, sonra kalkar.
 
 ---
 
-## 5. Kurulum
+## 3. Teensy'ye ne gidiyor
 
-### 5.1 Bu bilgisayarda (bir kez)
+Araçtaki Teensy'de **eski, tek byte'lık firmware** var. Bu yüzden `seri:=eski` varsayılandır,
+yazmana gerek yok. Firmware'in anladığı byte'lar:
+
+| Byte | Anlamı |
+|---|---|
+| `201` | gaz |
+| `202` | fren |
+| `25–165` | direksiyon (5'lik bloklara yuvarlanır: 80–84 → 82) |
+| `204` | vitesi **ters çevir** (ileriyse geri, geriyse ileri) |
+
+Düğüm saniyede 10 kez yazar.
+
+**Vites sorunu ve çözümü.** Bu araçtaki firmware otonoma her geçişte vitesi sıfırlıyor, sıfır
+da bu araçta **geri** demek. Firmware'de "ileri vites" komutu yok, 204 sadece vitesi ters
+çeviriyor. Firmware hangi viteste olduğunu bilgisayara da bildirmiyor. Düğüm bu yüzden şöyle
+çalışır:
+
+1. **Normal yol.** SWA otonoma alınınca firmware seri porta `3` yazar. Düğüm bunu görünce:
+   - fren gönderir,
+   - **bir kez 204** gönderir, vites **ileri** olur,
+   - 1,5 sn frende bekler.
+
+   SWA otonomda kaldığı sürece `surus_aktif`'i istediğin kadar kapatıp açabilirsin, 204 tekrar
+   gönderilmez. SWA manuele alınıp yeniden otonoma alınınca bu adım bir kez daha yapılır.
+2. **Yedek yol.** Teensy `3` yazmazsa, düğüm `surus_aktif true` anında, araç frendeyken bir kez
+   204 gönderir.
+
+Bu davranışı [`arac_params.yaml`](src/arac/arac_haberlesme/config/arac_params.yaml)'daki
+`ileri_icin_204: true` satırı açar. Teensy'ye düzeltilmiş firmware
+(`teensy_gomulu_duzeltilmis.ino`) yüklenirse bu ayar `false` yapılmalı.
+
+**Güvenlik:**
+
+| Durum | Ne olur |
+|---|---|
+| `lidar_surus` 0,3 sn komut göndermedi (çöktü, dondu) | Düğüm fren gönderir |
+| Terminal 1'de Ctrl+C | Düğüm kapanırken fren + düz direksiyon gönderir |
+| USB koptu | **Firmware'de zaman aşımı yok, son komut sürer.** Hemen SWA → MANUEL |
+
+Geri vites istenirse düğüm bunu göndermez, sadece hata yazar.
+
+Yeni (5 byte'lık) firmware yüklenirse launch'a `seri:=5byte` eklenir.
+
+---
+
+## 4. Ayarlar
+
+`.yaml` dosyasını değiştirdikten sonra derlemeye gerek yok. Terminal 1'i Ctrl+C ile kapatıp
+yeniden açman yeter.
+
+### 4.1 Araç ölçüleri: [`arac_olculeri.yaml`](src/ortak/robotaksi_baslat/config/arac_olculeri.yaml)
+
+Ölçüler LiDAR'ın merkezinden alınır.
+
+| Ayar | Şu an | Not |
+|---|---|---|
+| `lidar_yukseklik` | 1,00 | Yerden LiDAR'ın merkezine |
+| `lidar_on_tampon` | **0,60** | Sahada LiDAR 0,20–0,53 m önünde aracın kendisini görüyordu. Metreyle doğrula |
+| `lidar_arka_tampon` | 2,05 | Metreyle doğrula |
+| `lidar_sol_kenar` / `lidar_sag_kenar` | 0,625 / 0,625 | LiDAR'ın ortada olduğu varsayıldı |
+| `durma_boslugu` | 3,0 | Engel **ön tampona** bu kadar yaklaşınca DUR |
+| `dikkat_boslugu` | 5,0 | Ön tampona bu kadar yaklaşınca DİKKAT |
+| `yan_pay` | 0,35 | Koridor aracın iki yanından bu kadar taşar |
+| `zemin_payi` | 0,15 | Yerden bu yüksekliğin altı engel sayılmaz |
+
+DUR mesafesi LiDAR'dan şöyle hesaplanır: `lidar_on_tampon + durma_boslugu` = 0,60 + 3,0 = 3,6 m.
+
+### 4.2 Sürüş: [`lidar_surus_params.yaml`](src/surus/lidar_surus/config/lidar_surus_params.yaml)
+
+Çalışırken değiştirmek için `ros2 param set /lidar_surus <ad> <değer>` kullan. Bu yöntem
+kalıcı değildir. Kalıcı olsun istiyorsan değeri dosyaya yaz.
+
+| Ayar | Şu an | Ne yapar |
+|---|---|---|
+| `duz_direksiyon` | 79 (Teensy'ye 77) | Araç sağa çekiyorsa küçült, sola çekiyorsa büyüt. Değer 5'lik adımlarla değişir: 74 → 72, 84 → 82 |
+| `kalkis_bekleme` | 2,0 | Yol boşalınca kaç saniye sonra kalkar |
+| `carpisma_suresi_dur` | 2,5 | Yaklaşan nesneye bu kadar saniye kalınca durur |
+| `nesne_dur_mesafesi` | ölçülerden hesaplanır | Koridordaki nesne için DUR mesafesi |
+| `dikkatte_gaz_kes` | false | true yaparsan DİKKAT'te de gaz keser |
+| `zed_bekleme` | 2,0 | ZED yaya gördüğünde kaç saniye durur |
+| `azami_surus_suresi` | 0 (sınırsız) | İstersen saniye cinsinden süre sınırı koyar |
+| `yon_tutma` | `kapali` | `lidar` ya da `imu` (ZED IMU) yapılırsa sapmayı düzeltir. Sahada denenmedi |
+
+### 4.3 Belirtiye göre ne değiştirilir
+
+| Belirti | Değiştir |
+|---|---|
+| Çok geç duruyor | `durma_boslugu` ↑ |
+| Çok erken duruyor | `durma_boslugu` ↓ |
+| Yandaki şeyler (duvar, çöp tenekesi) için duruyor | `yan_pay` ↓ |
+| Boş yolda duruyor (zemini engel sanıyor) | `zemin_payi` ↑, ya da LiDAR öne eğik (4.4) |
+| Önünde kimse yokken çok yakında DUR (aracın kendisi) | `lidar_on_tampon` ↑ |
+| Bir yana çekiyor | `duz_direksiyon` |
+| Yol boşalınca çok bekliyor / hemen kalkıyor | `kalkis_bekleme` |
+
+Algılama ayarlarının hepsini kaydırıcıyla, canlı görerek değiştirmek için paneli aç:
+`ros2 run kontrol_merkezi ayar_paneli`. Ölçülerden hesaplanan alanlar her açılışta yeniden
+hesaplanır. Panelde beğendiğin bir değeri kalıcı yapmak için yukarıdaki dosyalara yaz.
+
+### 4.4 LiDAR yamuk takıldıysa (bir kez ölçülür)
+
+LiDAR sağa / sola dönük ya da öne eğik takılırsa koridor kayar ve zemin engel gibi görünebilir.
+Sürücü, ölçülen açıyla bulutu düzeltir. Ölçmek için:
+- araç düz zeminde olsun,
+- bir kişi aracın **orta çizgisinde**, 5–10 m önde dursun.
 
 ```bash
-sudo usermod -aG dialout $USER     # Teensy portuna yazma izni; sonra OTURUMU KAPAT-AÇ
-sudo apt install python3-pygame    # kumanda için
-sudo ufw allow in on enp109s0      # güvenlik duvarı LiDAR'ın UDP paketlerini (6699/7788) kesmesin
-cd ~/robotaksi_ws
-colcon build --symlink-install
+# Terminal 1 (Teensy'ye yazmaz)
+ros2 launch lidar_surus lidar_surus.launch.py kuru:=true zed:=false kumanda:=false
+# Terminal 2
+ros2 run robotaksi_baslat lidar_yon_ayari
 ```
 
-ROS ortam satırları `~/.bashrc`'de zaten var. Kod değişince `colcon build --symlink-install`
-yeterli. `.yaml` ayar dosyalarını değiştirdiğinde derlemeye gerek yok, launch'ı yeniden
-başlatman yeter.
+Program sırayla zemini ve hedefi ölçer, sonra "kaydedilsin mi?" diye sorar. `e` dersen açıyı
+[`lidar_surucu.yaml`](src/ortak/robotaksi_baslat/config/lidar_surucu.yaml)'a yazar.
+Kaydettikten sonra Terminal 1'i yeniden başlat ve programı bir kez daha çalıştır. Bu sefer
+düzeltme 0'a yakın çıkmalı. LiDAR yerinden oynarsa ölçümü tekrarla.
 
-### 5.2 Başka bir bilgisayarda
+---
 
-Gereken: **Ubuntu 24.04** ve **ROS 2 Jazzy (desktop)**.
+## 5. ZED
+
+ZED takılıysa launch'ı `zed:=false` olmadan aç (en üstteki komut). ZED'in üç hali var:
+
+| ZED | Araç |
+|---|---|
+| Çalışıyor | LiDAR boşken ZED alanında yeni bir yaya / araç görünce 2 sn durur (`ZED_DUR`) |
+| Kör (çok karanlık / parlak, lens kapalı) | ZED yok sayılır, araç sadece LiDAR'la gider (`ZED KOR`) |
+| Koptu / sürücüsü çöktü | **Fren** (`VERI_YOK: /zed_alan/durum gelmiyor`). Kablo sorunluysa `zed:=false` ile sür |
+
+**Açılış:**
+- Terminal 1'de `zed_alan hazir`, ardından `CAMERA OPENING` ve `Object Detection started`
+  satırları çıkar.
+- İlk açılış birkaç dakika sürebilir. Bu sırada araç `VERI_YOK` der, bu normaldir.
+
+**Kontrol (araç dururken, `kuru:=true` ile):**
+1. Biri aracın tam önünde, 3–4 m ileride dursun. RViz'in sağındaki ZED görüntüsünde kutusu
+   **kırmızı** olmalı.
+2. `ros2 topic echo /zed_alan/durum` çıktısında `aci` sıfıra yakın olmalı.
+3. Açı kaymışsa düzelt: `ros2 param set /zed_alan merkez_aci <aci>`.
+4. Kutu gri kalıyorsa `kamera_sol_kayma` ayarını değiştir.
+5. Bulduğun değerleri [`zed_alan_params.yaml`](src/algilama/zed_algilama/config/zed_alan_params.yaml)'a
+   yaz. Yazmazsan bir sonraki açılışta kaybolur.
+
+---
+
+## 6. Masada deneme (kayıtla)
+
+Sahada alınan bir kayıt gerçek LiDAR'ın yerine oynatılır. `kuru:=true` olduğu için Teensy'ye
+hiçbir şey yazılmaz.
 
 ```bash
-cd ~
-git clone https://github.com/ayberkdoruk/robotaksi-autonomy.git robotaksi_ws
+# Terminal 1
+ros2 launch lidar_surus lidar_surus.launch.py surucu:=false zed:=false kuru:=true kumanda:=false
+# Terminal 2
+ros2 bag play ~/robotaksi_kayitlar/<kayıt> --topics /rslidar_points --loop
+# Terminal 3
+ros2 param set /lidar_surus surus_aktif true
+```
+
+Algılama ve karar kayıttan yeniden hesaplanır. Ayarı masada bul, araçta dene.
+
+### Launch seçenekleri
+
+| Seçenek | Varsayılan | Ne zaman |
+|---|---|---|
+| `kumanda:=false` | true | **Bu araçta her zaman** (true, USB oyun kumandası içindir) |
+| `zed:=false` | true | ZED takılı değilse |
+| `kuru:=true` | false | Teensy'ye hiç yazmadan dene |
+| `rviz:=false` | true | RViz açılmasın |
+| `surucu:=false` | true | Kayıt oynatırken (LiDAR / ZED sürücüsü açılmaz) |
+| `seri:=5byte` | eski | Sadece Teensy'ye yeni firmware yüklenirse |
+
+---
+
+## 7. Sorun giderme
+
+| Belirti | Sebep / çözüm |
+|---|---|
+| Araç geri gidiyor | Bölüm 3. SWA → MANUEL → OTONOM yapıp `204` satırını gör. Yine geri giderse `ileri_icin_204: false` |
+| Araç gitmiyor, direksiyon titriyor / ses yapıyor | `seri:=5byte` ile açılmış. Varsayılanı (`eski`) kullan |
+| `[TX] ... gaz=1` ama araç gitmiyor | SWA manuelde |
+| Sürekli `VERI_YOK: /engel/durum gelmiyor` | LiDAR verisi yok: `ros2 topic hz /rslidar_points` (~10 Hz olmalı). Kablo, IP, güvenlik duvarı: `sudo ufw allow in on enp109s0` |
+| Sürekli `VERI_YOK: /zed_alan/durum gelmiyor` | ZED takılı değil: `zed:=false`. Takılıysa USB 3'te mi (`lsusb \| grep -i stereolabs`) |
+| `VERI_YOK: LiDAR kor` ama önü açık | LiDAR kaymış ya da yüksekliği değişmiş (`lidar_yukseklik`). Yokuşta `ros2 param set /engel_node zemin_tolerans 0.4` |
+| Önünde kimse yokken `DUR` | RViz'de kararı veren noktadaki topa bak: zemin mi, aracın kendisi mi, yandaki bir şey mi (4.3) |
+| `Seri port acilamadi` | Teensy takılı mı (`ls /dev/serial/by-id/`), arkadaşın sistemi açık mı, `dialout` grubunda mısın (`groups`) |
+| `KUMANDA YOK!` | `kumanda:=false` yazmayı unuttun |
+| `ARAC OLCULERI GIRILMEMIS` | `arac_olculeri.yaml` boş (Bölüm 4.1) |
+| `ros2 topic echo` tipi bulamıyor | Tipi yaz: `ros2 topic echo /lidar_surus/durum std_msgs/msg/String` |
+| Ctrl+C'de kırmızı `process has died ... -2` | Normal kapanış mesajı |
+| Kod değişikliği etkisiz | `colcon build --symlink-install`, sonra yeni terminal aç |
+
+---
+
+## 8. Kurulum
+
+### Bu bilgisayarda (bir kez, zaten yapıldı)
+
+```bash
+sudo usermod -aG dialout $USER     # Teensy'ye yazma izni (sonra oturumu kapat-aç)
+sudo ufw allow in on enp109s0      # LiDAR'ın UDP paketleri kesilmesin
+cd ~/robotaksi_ws && colcon build --symlink-install
+```
+
+### Başka bir bilgisayarda (Ubuntu 24.04 + ROS 2 Jazzy)
+
+```bash
+cd ~ && git clone https://github.com/ayberkdoruk/robotaksi-autonomy.git robotaksi_ws
 cd ~/robotaksi_ws
 sudo apt install python3-vcstool ros-jazzy-pcl-conversions libpcl-dev ros-jazzy-python-qt-binding python3-yaml zenity python3-pygame
-scripts/dis_depolari_cek.sh                       # LiDAR sürücüsü + Helios yaması
+scripts/dis_depolari_cek.sh
 source /opt/ros/jazzy/setup.bash
 sudo rosdep init 2>/dev/null; rosdep update
 rosdep install --from-paths src --ignore-src -r -y
 colcon build --symlink-install
-sudo usermod -aG dialout $USER                    # sonra oturumu kapat-aç
+sudo usermod -aG dialout $USER
 ```
 
 `~/.bashrc` dosyasının sonuna şunları ekle:
@@ -243,286 +425,10 @@ export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
 export FASTRTPS_DEFAULT_PROFILES_FILE=~/robotaksi_ws/install/robotaksi_baslat/share/robotaksi_baslat/config/fastdds_buyuk_mesaj.xml
 ```
 
-Kablolu ağa LiDAR'ın veri gönderdiği sabit IP'yi ver (genelde LiDAR `192.168.1.200`,
-bilgisayar `192.168.1.102`). `ufw` açıksa kablolu arayüze izin ver:
-`sudo ufw allow in on <arayüz>` (arayüz adı: `ip -br link`). Kontrol:
-`ros2 launch rslidar_sdk start.py` ve ardından `ros2 topic hz /rslidar_points` (~10 Hz).
+Kablolu ağa sabit IP ver. LiDAR genelde `192.168.1.200`, bilgisayar `192.168.1.102` olur.
 
-Notlar:
-- GitHub'da sadece **push edilmiş** kod var. Bu bilgisayardaki son değişiklikler commit + push
-  edilmeden diğer bilgisayara gitmez. İnternetsiz aktarmak için `robotaksi_ws`'i USB'ye kopyala.
-  `build/`, `install/` ve `log/` klasörlerini alma.
-- Pistte başka bir laptoptan izlemek için iki bilgisayarda da
-  `ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET` yap ve aynı ağa bağlanın.
+GitHub'da sadece **push edilmiş** kod var. Bu bilgisayardaki son değişiklikler henüz commit
+edilmedi.
 
----
-
-## 6. Araç ölçüleri
-
-Dosya: [`src/ortak/robotaksi_baslat/config/arac_olculeri.yaml`](src/ortak/robotaksi_baslat/config/arac_olculeri.yaml)
-
-Metreyle ölçüp yazarsın, hepsi **LiDAR'ın merkezinden**:
-
-| Ölçü | Aracın raporuna göre |
-|---|---|
-| `lidar_yukseklik`: yerden LiDAR'ın merkezine | araç 1,50 m; LiDAR tavandaysa 1,50 + ayağı |
-| `lidar_on_tampon`: LiDAR → en ön nokta | ön + arka = 2,15 |
-| `lidar_arka_tampon`: LiDAR → en arka nokta | |
-| `lidar_sol_kenar` / `lidar_sag_kenar` | sol + sağ = 1,25 (ortadaysa 0,63 / 0,63) |
-
-**Şu an dosyada olanlar (SolidWorks çiziminden, 2026-11-25):** yükseklik 1,00 · ön 0,10 ·
-arka 2,05 · sol 0,625 · sağ 0,625. LiDAR ön çamurluğun hemen arkasında, bir direğin üstünde.
-Yanlar için LiDAR'ın ortada olduğu **varsayıldı**. Araçta metreyle doğrula. Bu ölçülerle hesaplanan:
-DUR 2,1 m (LiDAR'dan; tampondan 2,0), DİKKAT 4,1 m, yelpaze 50°, zemin −1,00, alt sınır −0,85,
-koridor 1,95 m × 8 m.
-
-Aynı dosyada **tercihler** de var. Bunlar ölçü değil, istediğin gibi ayarlarsın:
-
-| Tercih | Varsayılan | Anlamı |
-|---|---|---|
-| `durma_boslugu` | 2.0 | Engel **ön tampona** bu kadar yaklaşınca DUR |
-| `dikkat_boslugu` | 4.0 | Ön tampona bu kadar yaklaşınca DİKKAT |
-| `yan_pay` | 0.35 | Yol koridoru aracın iki yanından bu kadar taşar |
-| `zemin_payi` | 0.15 | Yerden bu yüksekliğin altı engel sayılmaz (zemin, tümsek) |
-| `govde_payi` | 0.10 | Aracın kendi gövdesinin çevresinde yok sayılan pay |
-
-Launch bu sayılardan şunları hesaplar ve açılışta `Arac olculeri uygulandi` başlığının altına
-yazar: bakış yönü (0 = öne), yelpaze açısı, yakın sınır, zemin yüksekliği, alt sınır, gövde
-kutusu, koridor genişliği ve uzunluğu, DUR ve DİKKAT mesafeleri. Örnek: LiDAR ön tamponun
-1,2 m gerisindeyse `durma_boslugu: 2.0` → `dur_mesafesi = 3.2` (LiDAR'dan).
-
-- Ölçüler boşsa (hepsi 0) araçta launch **açılmaz**. Masada (`kuru:=true`) uyarı verip devam eder.
-- Kontrol Merkezi'nin kümeleme, hareket ve takip ayarlarına dokunulmaz.
-
----
-
-## 7. Araçta çalıştırma, adım adım
-
-### 7.1 Bağlantılar
-
-1. LiDAR: güç + Ethernet (sabit IP).
-2. Teensy: USB. Kontrol: `ls -l /dev/serial/by-id/` içinde `...Teensyduino...` görünmeli.
-3. Kumanda: USB alıcı takılı, kumanda açık, ön anahtar **X** konumunda.
-
-### 7.2 Başlat (Terminal 1)
-
-```bash
-ros2 launch lidar_surus lidar_surus.launch.py
-```
-
-Bu tek komut sürücü, algılama, Teensy, kumanda ve `lidar_surus` düğümlerinin hepsini açar.
-**Araç frende bekler.** Terminalde `Arac olculeri uygulandi` listesine ve
-`Teensy baglandi` satırına bak.
-
-| Seçenek | Ne zaman |
-|---|---|
-| `kuru:=true` | Teensy'ye **hiç yazmadan** dene |
-| `kumanda:=false` | Kumanda yoksa |
-| `surucu:=false` | Kayıt (rosbag) oynatırken |
-
-### 7.3 Panel (Terminal 2, isteğe bağlı ama önerilir)
-
-```bash
-ros2 run kontrol_merkezi ayar_paneli
-```
-
-Solda canlı karar ve yukarıdan bakış çizimi, sağda kaydırıcılar (Bölüm 8).
-
-### 7.4 RViz (Terminal 3, isteğe bağlı)
-
-```bash
-rviz2 -d ~/robotaksi_ws/install/kontrol_merkezi/share/kontrol_merkezi/rviz/lidar.rviz
-```
-
-Bulut, yelpaze (sarı = DİKKAT, kırmızı = DUR sınırı), kararı veren noktadaki top (karar renginde), nesne kutuları ve yol
-koridoru görünür. **İlk iş LiDAR'ın önünü kontrol et (Bölüm 3).**
-
-### 7.5 Sür (Terminal 4)
-
-```bash
-ros2 param set /lidar_surus surus_aktif true     # KALK: 2 sn bekler, yol boşsa gaz
-ros2 param set /lidar_surus surus_aktif false    # DUR
-```
-
-Kumandayla: **LB** manuel ↔ otonom. Manuelde sağ stick direksiyon, sol stick ileri gaz,
-**RT** fren, **RB** ileri/geri vites. **Bir sorun olursa LB'ye bas**, araç anında manuele geçer.
-İlk denemelerde süre sınırı koy: `ros2 param set /lidar_surus azami_surus_suresi 10.0`.
-
-### 7.6 İzle
-
-| Komut | Ne gösterir |
-|---|---|
-| `ros2 topic echo /lidar_surus/durum` | Karar + sebep: `GIDIYOR`, `DUR: engel 1.8 m`, `DUR: nesne #12 yaya_adayi 2.4 m`, `VERI_YOK: ...` |
-| `ros2 topic echo /arac/gonderilen` | Teensy'ye **gerçekten** giden direksiyon / gaz / fren |
-| `ros2 topic echo /arac/surus_modu` | `1` manuel, `2` otonom, `3` güvenlik freni |
-| `ros2 topic echo --qos-durability transient_local /arac/baglanti` | Teensy portu açık mı |
-| `ros2 topic echo /engel/durum` | Engel kararı, mesafe, kararı veren nokta |
-| `ros2 topic echo /nesne/liste` | Koridordaki ve hareketli nesneler |
-| `ros2 topic hz /rslidar_points` | LiDAR verisi geliyor mu (~10 Hz) |
-
-Terminal 1'de her karar değişikliği bir satır olarak yazılır. `serial_comm_node` da yarım
-saniyede bir `[TX] OTONOM gaz=1 fren=0 geri=0 steer= 82 | yazma=OK` yazar.
-
----
-
-## 8. Araç başında ayar yapma (deneme-yanılma)
-
-Evet, hepsi araç başında **çalışırken** değişir. Yeniden başlatmana gerek yok.
-
-### 8.1 Üç araç
-
-| Ne değişecek | Nasıl | Kalıcı mı? |
-|---|---|---|
-| `engel_node` ve `nesne_node`: yelpaze, DUR / DİKKAT mesafesi, yükseklik, koridor, kümeleme, yaya etiketi, takip... | **Panel** (`ros2 run kontrol_merkezi ayar_paneli`), kaydırıcıyla | Panel `son_ayarlar.yaml`'a kaydeder. Ama ölçülerden hesaplanan alanlar her açılışta yeniden hesaplanır (8.3) |
-| `lidar_surus`: kalkış bekleme, çarpışma süresi, yön tutma, süre sınırı... | `ros2 param set /lidar_surus <ad> <değer>` | Hayır. Kalıcı olsun diye [`lidar_surus_params.yaml`](src/surus/lidar_surus/config/lidar_surus_params.yaml)'a yaz |
-| Araç ölçüleri ve tercihler | [`arac_olculeri.yaml`](src/ortak/robotaksi_baslat/config/arac_olculeri.yaml)'ı düzenle | Evet, launch yeniden başlayınca uygulanır |
-
-### 8.2 Belirtiye göre ne değiştirilir?
-
-| Belirti | Değiştir |
-|---|---|
-| Çok **geç** duruyor | Panel: DUR mesafesi ↑ · ya da `lidar_surus`: `carpisma_suresi_dur` ↑ |
-| Çok **erken / uzaktan** duruyor | Panel: DUR mesafesi ↓ |
-| **Yandaki** şeyler (çöp tenekesi, duvar) için duruyor | Panel → Uyarı alanı: Görüş genişliği ↓ · Kutulama: koridor genişliği ↓ |
-| Önündeki şeyi **görmüyor** | Görüş genişliği ↑ · Filtreler: Alt sınır (`z_min`) aşağı · En az nokta sayısı ↓ |
-| **Yeri** engel sanıyor (boş yolda DUR) | Filtreler: Alt sınır (`z_min`) yukarı (sıfıra doğru) |
-| Aracın **kendisini** görüyor (hep çok yakın mesafede DUR) | Filtreler: Yakın sınır ↑ · Kutulama: gövde kutusu büyüt |
-| Toz / yağmurda boşuna duruyor | Filtreler: En az nokta sayısı ↑ |
-| Yaya çekildikten sonra çok bekliyor / hemen kalkıyor | `ros2 param set /lidar_surus kalkis_bekleme 1.0` (ya da 3.0) |
-| DİKKAT'te yavaşlasın | `ros2 param set /lidar_surus dikkatte_gaz_kes true` |
-| Koridordaki nesne için mesafe | `ros2 param set /lidar_surus nesne_dur_mesafesi 4.0` (LiDAR'dan, metre) |
-| Yaya `engel` diye etiketleniyor | Panel → Etiket: yaya tepe yüksekliği aralığı (sadece ekranı etkiler, durmayı değil) |
-
-Panelin yukarıdan bakış çizimi ve RViz değişikliği anında gösterir. Biri aracın önünde farklı
-mesafelerde dururken kararın ne zaman DUR'a geçtiğine bak.
-
-### 8.3 Bulduğun değeri kalıcı yapmak
-
-Şu alanlar araçta her açılışta **ölçülerden yeniden hesaplanır**:
-`merkez_aci`, `gorus_genisligi`, `min_mesafe`, `z_min`, `dur_mesafesi`, `dikkat_mesafesi`,
-`zemin_z`, `govde_*`, `koridor_*`, `nesne_merkez_aci`, `nesne_gorus_genisligi`, `menzil`,
-`voxel_boyu` ve `lidar_surus`'un `nesne_dur_mesafesi` / `nesne_dikkat_mesafesi`'si.
-
-Panelde bunlardan birini değiştirip beğenirsen karşılığını `arac_olculeri.yaml`'a yaz:
-
-| Panelde bulduğun (LiDAR'dan) | Dosyaya yaz |
-|---|---|
-| DUR mesafesi = 3.6 | `durma_boslugu = 3.6 − lidar_on_tampon` |
-| DİKKAT mesafesi = 5.5 | `dikkat_boslugu = 5.5 − lidar_on_tampon` |
-| Koridor genişliği = 1.8 | `yan_pay = (1.8 − araç genişliği) / 2` |
-| Alt sınır (`z_min`) = −1.30 | `zemin_payi = lidar_yukseklik − 1.30` |
-
-Görüş genişliği DUR mesafesinden ve koridordan hesaplanıyor. Ayrı bir tercihi yok.
-
----
-
-## 9. Düz gitme (yön tutma)
-
-Direksiyonu başta düz ayarlamak yetmez: direksiyonun ±3 birimlik toleransı, yol eğimi ve lastikler
-aracı yavaş yavaş bir yana kaydırır. Yön tutma açıkken **sürüş başladığı andaki yön hedef
-alınır**. Araç saparsa direksiyon ters yöne düzeltilir:
-
-```
-direksiyon = 84 − yon_kazanc × (hedef yön − şu anki yön)     (derece; 25 = tam sol, 165 = tam sağ)
-```
-
-| `yon_tutma` | Yön nereden | Gereken |
-|---|---|---|
-| `kapali` (varsayılan) | Okunmaz, direksiyon hep 84 | — |
-| `imu` (**önerilen**) | ZED 2'nin içindeki IMU (jiroskop) | ZED sürücüsü açık ve IMU yayını açık: `~/ros2_ws`'teki ZED ayarında `publish_imu: false` → `true`. Topic adını `ros2 topic list \| grep imu` ile kontrol et, farklıysa `imu_topic` parametresini değiştir |
-| `lidar` | `/nesne/odometri` (LiDAR taramaları) | Ek donanım yok. Çevrede duvar, direk gibi şeyler olmalı. Araç hareket ederken henüz doğrulanmadı |
-
-Seçilen kaynaktan veri yarım saniye gelmezse araç **fren** yapar.
-
-Sahada açmak:
-1. Yön tutma kapalıyken kumandayla düz bir çizgide sür. Kaynağı izle (IMU topic'i ya da
-   `ros2 topic echo /nesne/odometri`): düz giderken yön sabit kalıyor, dönünce değişiyor mu?
-2. `ros2 param set /lidar_surus yon_tutma imu`
-3. Aracı düz yerleştir, `surus_aktif true`. `/lidar_surus/durum` satırının sonunda
-   `(yon hatasi +1.2 derece, direksiyon 83)` görünür.
-4. **İlk denemede düzeltmenin yönünü kontrol et:** araç sağa saparken direksiyon değeri
-   **küçülmeli** (sola). Büyüyorsa hemen `surus_aktif false` de ve
-   `ros2 param set /lidar_surus yon_kazanc -1.0` yap.
-5. Zigzag yapıyorsa `yon_kazanc` ↓ (0.5). Düzeltme geç kalıyorsa ↑ (1.5). En fazla düzeltme
-   `yon_siniri` (84 ± 15).
-
-Not: otonom direksiyon 5'lik bloklara yuvarlandığı için 1–2 derecelik sapmalar düzeltilmez,
-yaklaşık 3 dereceden itibaren düzeltilir. Araç düz değil de hep aynı yana çekiyorsa önce
-`duz_direksiyon`'u ayarla (`79`, `89`...).
-
----
-
-## 10. LiDAR ve araç olmadan, masada deneme
-
-Sahada alınmış kayıtlar (`~/robotaksi_kayitlar/`) gerçek LiDAR'ın yerine oynatılır. `kuru:=true`
-olduğu için Teensy'ye hiçbir şey yazılmaz.
-
-```bash
-# Terminal 1
-ros2 launch lidar_surus lidar_surus.launch.py surucu:=false kuru:=true kumanda:=false
-# Terminal 2
-ros2 bag play ~/robotaksi_kayitlar/2026-11-23_18-16-27_mta_atolye --loop
-# Terminal 3
-ros2 param set /lidar_surus surus_aktif true
-ros2 topic echo /lidar_surus/durum
-```
-
-Atölye kaydında Terminal 1'de şuna benzer satırlar çıkar:
-
-```
-GIDIYOR  [gaz=1 fren=0]
-DUR: nesne #40 yaya_adayi 1.3 m  [gaz=0 fren=1]
-KALKIS_BEKLE: 1.9 sn  [gaz=0 fren=1]
-GIDIYOR  [gaz=1 fren=0]
-DUR: engel 1.0 m  [gaz=0 fren=1]
-```
-
-Kaydı durdurursan yarım saniye içinde `VERI_YOK` gelir ve fren basılır. Panel ve RViz de
-masada açılabilir (Bölüm 7.3, 7.4).
-
-Sınırlar:
-- Ölçüler boşken masada atölye (kayıtlı) ayarları kullanılır.
-- Kayıtlar LiDAR sabitken alındı. Masada sadece "önüne biri gelince duruyor mu" kısmı
-  denenebilir. Giderken yaklaşma ve yön tutma sahada ya da araç hareket ederken alınan kayıtla
-  görülür.
-
----
-
-## 11. Sorun giderme
-
-| Belirti | Sebep / çözüm |
-|---|---|
-| `ARAC OLCULERI GIRILMEMIS` | `arac_olculeri.yaml`'ı doldur (Bölüm 6). Masada denemek için `kuru:=true` |
-| `Seri port acilamadi ... dialout` | `sudo usermod -aG dialout $USER`, oturumu kapat-aç. Teensy takılı mı: `ls /dev/serial/by-id/` |
-| `KUMANDA YOK!` | Alıcı takılı mı, kumanda açık mı, anahtar X'te mi. Kumandasız: `kumanda:=false` |
-| `pygame yok` | `sudo apt install python3-pygame` |
-| Sürekli `VERI_YOK: /engel/durum gelmiyor` | LiDAR verisi yok: `ros2 topic hz /rslidar_points`. Kablo, IP, sürücü |
-| `ros2 topic hz /rslidar_points` boş, ama `sudo tcpdump -i enp109s0 -c 5 udp port 6699` paket görüyor | Güvenlik duvarı kesiyor: `sudo ufw allow in on enp109s0` |
-| Ctrl+C'de kırmızı `process has died ... exit code -2` / rslidar `std::system_error` | Normal, kapanış mesajı. Açılışta çıkarsa sorun |
-| Sürekli `VERI_YOK: yon (IMU) gelmiyor` | ZED sürücüsü kapalı ya da IMU yayını kapalı / topic adı farklı (Bölüm 9). Ya da `yon_tutma kapali` |
-| Önünde kimse yokken `DUR` | RViz'de kararı veren noktayı gösteren topa bak (LiDAR'dan ona çizgi uzanır): zemin mi, aracın kendisi mi, yandaki bir şey mi (Bölüm 8.2) |
-| Önündeki kişiyi görmüyor | LiDAR'ın önü yanlış olabilir (Bölüm 3) |
-| `[TX] ... gaz=1` ama araç gitmiyor | Teensy'de yanlış firmware olabilir (Bölüm 4) |
-| Araç bir yana çekiyor | Yön tutma (Bölüm 9) ya da `duz_direksiyon` |
-| Topic'ler görünmüyor | İki terminalde de `ROS_DOMAIN_ID` aynı mı? `source ~/.bashrc` |
-| Kod değişikliği etkisiz | `colcon build --symlink-install` ve yeni terminal |
-
----
-
-## 12. Deneme sırası (atlamadan)
-
-Her denemeden önce kayıt al (Kontrol Merkezi → Kayıt Al). Sorunları sonra masada aynı kayıtla
-tekrar oynatıp ayarlarız.
-
-1. **Masada, Teensy'siz** (Bölüm 10). Kararların mantıklı değiştiğini gör.
-2. **Araçta, araç dururken, `kuru:=true`:** ölçüler girildi mi? LiDAR'ın önü doğru mu
-   (Bölüm 3)? Biri önde farklı mesafelerde dursun: DUR doğru mesafede mi? Panelle ayarla.
-3. **Teker havada (araç krikoda):** Teensy takılı, kumanda elde, LB ile otonom.
-   - Tekerler dönmeli.
-   - Önüne biri ya da bir kutu gelince fren basmalı.
-   - `serial_comm_node`'u Ctrl+C ile kapatınca fren basmalı.
-   - Firmware de böylece doğrulanır.
-4. **Yerde, kısa ve boş pist:** `azami_surus_suresi 10.0`, yön tutma kapalı. Bir kişi
-   kumandayla başında dursun. Önce duran bir kutuyla, sonra yürüyen biriyle dene. Aracın ne kadar
-   saptığını gör.
-5. **Yön tutma:** Bölüm 9'daki adımlarla aç, düzeltme yönünü kontrol et.
+ZED sürücüsü `~/ros2_ws`'te derli ve `~/.bashrc` onu robotaksi_ws'ten önce yüklüyor. Yüklü
+değilse launch `ZED SURUCUSU (zed_wrapper) BULUNAMADI` diye açılmaz.
