@@ -150,7 +150,7 @@ CI sadece derler; ROS testi yok.
 | Rota modu | Önceki arayüz sürümüyle masada denendi. Yeni yerleşimle çalışır hâli denenmedi |
 | SLAM kaydı, "Haritayı çıkar", kayıt silme | Arayüzden uçtan uca denenmedi |
 | Ölçülmemiş değerler | `rota_birim_derece`, dingil mesafesi, LiDAR ön / arka tampon, LiDAR açısı (0 varsayılıyor) |
-| Lokalizasyon | Uzun düz koridorda ileri-geri ±2 m oynayabilir |
+| Lokalizasyon | `ndt_cozunurluk` 2.0 + mantık denetimi: 28 Kasım kaydında KAYIP yok, en çok 0.24 m / 0.5°. Harita aynı kayıttan; başka gün ve araçta denenmedi |
 | Virajda engel algılama | Koridor düz ileri bakar, rotanın döndüğü yönü görmez |
 | LiDAR + ZED füzyonu | Askıda, `git stash` içinde (yalnız geliştirme bilgisayarında) |
 
