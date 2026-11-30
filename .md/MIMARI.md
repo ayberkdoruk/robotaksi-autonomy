@@ -4,8 +4,9 @@ Bu dosya, projeyi ilk kez gören birinin (ya da yeni bir yapay zeka oturumunun) 
 çalışabilmesi içindir. Son güncelleme: 2026-11-30. Mimari değişince burayı da güncelleyin.
 Çelişki olursa **kod ve config dosyaları doğrudur**; buradaki sayılar o günün değerleridir.
 
-Ayrıntı: kurulum [README.md](README.md), araç başında kullanım [nasil_calisir.md](nasil_calisir.md),
-arayüzün içi [kontrol_paneli/MIMARI.md](src/araclar/kontrol_paneli/MIMARI.md), her paketin kendi README'si.
+Ayrıntı: kurulum [README.md](../README.md), araç başında kullanım [nasil_calisir.md](nasil_calisir.md),
+arayüzün içi [kontrol_paneli_mimari.md](kontrol_paneli_mimari.md), her paketin kendi README'si.
+Son değişiklikler: [en_son_ne_yapildi.md](en_son_ne_yapildi.md).
 
 ## 1. Özet
 
@@ -137,6 +138,7 @@ CI sadece derler; ROS testi yok.
 - Teensy'ye yazan tek düğüm seri düğümdür; sürüş yöntemleri yalnız `/arac/komut` yazar (≥ 10 Hz, 0.3 sn susarsa fren).
 - Algılama araca komut vermez. Yeni sürüş yöntemi = `src/surus/` altında yeni paket.
 - `ortak/`, `surucular/`, `arac/` herkesi etkiler; `rslidar_sdk` elle değiştirilmez, yama `surucular/yamalar/` içindedir.
+- Her değişiklik `.md/en_son_ne_yapildi.md`'ye yazılır (en yeni üstte, son 20 kayıt). Yeni belge `.md/` klasörüne konur, README'ler yerinde kalır.
 - Commit'lere yapay zeka imzası eklenmez. `docs/superpowers/` ve `graphify-out/` git'e girmez.
 
 ## 10. Durum ve bilinen eksikler (2026-11-30)

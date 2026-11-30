@@ -1,4 +1,4 @@
-# kontrol_paneli — mimari
+# kontrol_paneli — mimari (`src/araclar/kontrol_paneli`)
 
 Bu belge, yeni bir özellik eklerken uygulamayı yeniden keşfetmemek için. Değişiklik yapınca
 burayı da güncelleyin.
@@ -23,6 +23,7 @@ scripts/panel/
     tema.py         açık tema, renkler (RENK, renkli)
     bilesenler.py   Kart, etiket, dugme, parca, KararSeridi, AdimListesi, DegerTablosu
     on_tuvali.py    aracın önü, ölçekli: koridor, DUR / DİKKAT, en yakın engel (Sürüş ve Ayarlar ortak)
+    direksiyon_gostergesi.py  canlı direksiyon: düz, hesaplanan, Teensy'ye giden (Sürüş)
     simge/          ZBEÜ OVAT logosu (logo.png), onay kutusu tiki, açılır liste oku (svg)
     harita_tuvali.py  üstten harita + rota çizimi / düzenleme (Rota Planlayıcı ve Sürüş ortak)
   moduller/   sekmeler; SIRA listesi sekme sırasını verir

@@ -4,7 +4,7 @@ project(kontrol_paneli)
 # Derlenecek kod yok: Python arayüzü kurulur.
 #   kontrol_paneli        : Robotaksi Kontrol Merkezi (ros2 run kontrol_paneli kontrol_paneli)
 #   kontrol_paneli_baslat : ortamı yükleyip açar, çıktıyı ~/.ros/kontrol_paneli/ altına yazar
-# Kod scripts/panel/ paketinde (programın yanına kurulur). Mimari: MIMARI.md
+# Kod scripts/panel/ paketinde (programın yanına kurulur). Mimari: .md/kontrol_paneli_mimari.md
 find_package(ament_cmake REQUIRED)
 
 install(PROGRAMS scripts/kontrol_paneli.py

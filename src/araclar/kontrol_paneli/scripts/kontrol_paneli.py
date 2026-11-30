@@ -7,7 +7,7 @@ Robotaksi Kontrol Merkezi (yeni, kontrol_paneli paketi).
   ros2 run kontrol_paneli kontrol_paneli --kayittan # geliştirici: LiDAR/ZED sürücüsü açılmaz,
                                                     # veri 'ros2 bag play' ile verilir (surucu:=false)
 
-Kod panel/ paketinde; mimari MIMARI.md'de.
+Kod panel/ paketinde; mimari .md/kontrol_paneli_mimari.md'de.
 """
 
 import os

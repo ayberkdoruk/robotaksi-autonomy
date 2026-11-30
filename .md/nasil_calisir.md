@@ -71,7 +71,7 @@ gider:
 |---|---|
 | SWA'yı OTONOM'a alınca `Teensy OTONOM'a gecti -> ... 204` çıkıyor | Normal yol. Araç ileri gider |
 | Bu satır yok, ama `surus_aktif true` deyince `VITES (204) ... yedek yol` çıkıyor | Teensy otonoma geçtiğini bildirmiyor. Araç yine ileri gider. Ama **her sürüşten önce SWA'yı MANUEL → OTONOM al.** Bunu atlayıp SWA otonomdayken `surus_aktif`'i kapatıp açarsan araç geri kalkar |
-| Araç **geri** gidiyor | Hemen SWA → MANUEL. [`arac_params.yaml`](src/arac/arac_haberlesme/config/arac_params.yaml)'da `ileri_icin_204: false` yap ve yeniden dene (Teensy'de düzeltilmiş firmware olabilir, Bölüm 3) |
+| Araç **geri** gidiyor | Hemen SWA → MANUEL. [`arac_params.yaml`](../src/arac/arac_haberlesme/config/arac_params.yaml)'da `ileri_icin_204: false` yap ve yeniden dene (Teensy'de düzeltilmiş firmware olabilir, Bölüm 3) |
 | `[TX] ESKI gaz=1 ...` var ama araç gitmiyor | SWA manuelde kalmış olabilir |
 | Sürekli `VERI_YOK: ...` | Bir sensörün verisi gelmiyor. Sebebi satırda yazar (Bölüm 7) |
 | Önünde kimse yokken `DUR: engel 0.4 m` | LiDAR aracın kendisini görüyor: `lidar_on_tampon` (Bölüm 4.1) |
@@ -223,7 +223,7 @@ da bu araçta **geri** demek. Firmware'de "ileri vites" komutu yok, 204 sadece v
 2. **Yedek yol.** Teensy `3` yazmazsa, düğüm `surus_aktif true` anında, araç frendeyken bir kez
    204 gönderir.
 
-Bu davranışı [`arac_params.yaml`](src/arac/arac_haberlesme/config/arac_params.yaml)'daki
+Bu davranışı [`arac_params.yaml`](../src/arac/arac_haberlesme/config/arac_params.yaml)'daki
 `ileri_icin_204: true` satırı açar. Teensy'ye düzeltilmiş firmware
 (`teensy_gomulu_duzeltilmis.ino`) yüklenirse bu ayar `false` yapılmalı.
 
@@ -246,7 +246,7 @@ Yeni (5 byte'lık) firmware yüklenirse launch'a `seri:=5byte` eklenir.
 `.yaml` dosyasını değiştirdikten sonra derlemeye gerek yok. Terminal 1'i Ctrl+C ile kapatıp
 yeniden açman yeter.
 
-### 4.1 Araç ölçüleri: [`arac_olculeri.yaml`](src/ortak/robotaksi_baslat/config/arac_olculeri.yaml)
+### 4.1 Araç ölçüleri: [`arac_olculeri.yaml`](../src/ortak/robotaksi_baslat/config/arac_olculeri.yaml)
 
 Ölçüler LiDAR'ın merkezinden alınır.
 
@@ -263,7 +263,7 @@ yeniden açman yeter.
 
 DUR mesafesi LiDAR'dan şöyle hesaplanır: `lidar_on_tampon + durma_boslugu` = 0,60 + 3,0 = 3,6 m.
 
-### 4.2 Sürüş: [`lidar_surus_params.yaml`](src/surus/lidar_surus/config/lidar_surus_params.yaml)
+### 4.2 Sürüş: [`lidar_surus_params.yaml`](../src/surus/lidar_surus/config/lidar_surus_params.yaml)
 
 Çalışırken değiştirmek için `ros2 param set /lidar_surus <ad> <değer>` kullan. Bu yöntem
 kalıcı değildir. Kalıcı olsun istiyorsan değeri dosyaya yaz.
@@ -310,7 +310,7 @@ ros2 run robotaksi_baslat lidar_yon_ayari
 ```
 
 Program sırayla zemini ve hedefi ölçer, sonra "kaydedilsin mi?" diye sorar. `e` dersen açıyı
-[`lidar_surucu.yaml`](src/ortak/robotaksi_baslat/config/lidar_surucu.yaml)'a yazar.
+[`lidar_surucu.yaml`](../src/ortak/robotaksi_baslat/config/lidar_surucu.yaml)'a yazar.
 Kaydettikten sonra Terminal 1'i yeniden başlat ve programı bir kez daha çalıştır. Bu sefer
 düzeltme 0'a yakın çıkmalı. LiDAR yerinden oynarsa ölçümü tekrarla.
 
@@ -337,7 +337,7 @@ ZED takılıysa launch'ı `zed:=false` olmadan aç (en üstteki komut). ZED'in �
 2. `ros2 topic echo /zed_alan/durum` çıktısında `aci` sıfıra yakın olmalı.
 3. Açı kaymışsa düzelt: `ros2 param set /zed_alan merkez_aci <aci>`.
 4. Kutu gri kalıyorsa `kamera_sol_kayma` ayarını değiştir.
-5. Bulduğun değerleri [`zed_alan_params.yaml`](src/algilama/zed_algilama/config/zed_alan_params.yaml)'a
+5. Bulduğun değerleri [`zed_alan_params.yaml`](../src/algilama/zed_algilama/config/zed_alan_params.yaml)'a
    yaz. Yazmazsan bir sonraki açılışta kaybolur.
 
 ---

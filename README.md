@@ -375,7 +375,7 @@ robotaksi_ws/
 
 **Ayberk Doruk** — [@ayberkdoruk](https://github.com/ayberkdoruk)
 
-Katkı kuralları ve ekip çalışma düzeni için: [CONTRIBUTING.md](CONTRIBUTING.md).
+Katkı kuralları ve ekip çalışma düzeni için: [CONTRIBUTING.md](.md/CONTRIBUTING.md).
 
 ---
 
