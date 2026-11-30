@@ -246,9 +246,10 @@ public:
                 komut_alindi_ = true;
             });
 
-        // 50 Hz paket akisi (firmware timeout'u 300ms; bol pay var)
+        // 20 Hz paket akisi (firmware timeout'u 300ms; bol pay var). 2026-11-26 sahada: 50 Hz'de
+        // Teensy saniyede ~25 paket okuyabildi, USB tamponu dolup write() 2 sn'ye kadar bekledi.
         tx_timer_ = this->create_wall_timer(
-            std::chrono::milliseconds(20),
+            std::chrono::milliseconds(50),
             std::bind(&SerialCommNode::txTimer, this));
 
         RCLCPP_INFO(this->get_logger(),

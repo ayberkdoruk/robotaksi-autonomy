@@ -25,6 +25,10 @@ install(PROGRAMS scripts/gamepad_node.py
   DESTINATION lib/${PROJECT_NAME}
   RENAME gamepad_node
 )
+install(PROGRAMS scripts/eski_seri_node.py
+  DESTINATION lib/${PROJECT_NAME}
+  RENAME eski_seri_node
+)
 
 install(DIRECTORY config launch
   DESTINATION share/${PROJECT_NAME}

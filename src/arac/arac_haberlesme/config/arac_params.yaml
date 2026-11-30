@@ -8,7 +8,10 @@ serial_comm_node:
     # Sürüş yönteminin /arac/komut mesajı bu süreden eskiyse OTONOMDA fren (saniye).
     # Yöntem çökerse / donarsa araç böylece durur. Firmware'in kendi zaman aşımı 0.3 sn.
     komut_zaman_asimi: 0.3
-
+    # ESKİ firmware (seri:=eski): otonoma girişte bir kez 204 gönder -> vites İLERİ.
+    # Araçtaki firmware otonoma girince vitesi GERİ'ye sıfırlıyor. Düzeltilmiş firmware
+    # yüklenirse false yapın.
+    ileri_icin_204: true
     # true: kumanda (gamepad_node) taze değilse HİÇ paket gönderme -> Teensy kendisi frenler.
     require_gamepad: false
 
