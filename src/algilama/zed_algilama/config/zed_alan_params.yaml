@@ -1,0 +1,39 @@
+# zed_alan_node parametreleri. Hepsi çalışırken değiştirilebilir:
+#   ros2 param set /zed_alan <ad> <deger>
+# Değişiklik /zed_alan/gorsel görüntüsünde hemen görünür (alan çizgileri kayar).
+# DİKKAT: Ondalıklı parametreleri "50.0" gibi noktalı yazın.
+zed_alan:
+  ros__parameters:
+    # --- 1) Nereye bakılsın? Alan = açı VE koridor VE mesafe ---
+    # Açı: görüntüde iki dikey çizgi, aralarındaki bölge, dışı karartılır.
+    merkez_aci: 0.0          # derece. 0 = kameranın tam önü, + = sol, - = sağ (kamera yamuksa düzeltin)
+    gorus_genisligi: 90.0    # derece, toplam açı. ZED 2'nin yatay görüşü ~110. Koridor açıkken
+                             # yakındaki köşeleri kesmesin diye geniş; alanı açıyla daraltmak
+                             # isterseniz küçültün
+    # Koridor: aracın önündeki şerit (genişlik 1.25 + iki yanda 0.35 = LiDAR'daki ile aynı).
+    # Nesnenin aracın orta çizgisinden yana uzaklığı bunun yarısından azsa koridorda. 0 = kapalı.
+    koridor_genislik: 1.95   # metre
+    kamera_sol_kayma: 0.0    # metre: kamera aracın ortasının bu kadar SOLUNDA (sağdaysa eksi)
+    min_mesafe: 0.5          # bundan yakın nesneler sayılmaz (metre; koridor açıksa ileri mesafe)
+    max_mesafe: 6.0          # bundan uzak nesneler sayılmaz (metre). Uzak yayaya da
+                             # durulsun istiyorsanız artırın
+
+    # --- 2) Ne sayılsın? (sınıflar ZED wrapper'ının object_detection.yaml'ında açık olmalı) ---
+    yaya_kullan: true
+    arac_kullan: true
+
+    # --- 3) Yanlış alarm süzgeci (saniye) ---
+    onay_suresi: 0.2         # alanda bu kadar kesintisiz görülmeden "nesne var" denmez
+    birakma_suresi: 0.5      # alan bu kadar boş kalmadan "boş" denmez (kısa kayıplar yutulur)
+
+    # --- 4) Kör kamera (görüntünün ortalama parlaklığı / sapması, 0..255) ---
+    # kor_suresi boyunca bu sınırların dışındaysa ZED "kör" sayılır ve lidar_surus ZED'i yok
+    # sayar (sadece LiDAR). Görüntüde üstte "ZED KOR" yazar; değerler orada görünür.
+    kor_karanlik: 25.0       # bundan karanlıksa (gece, lens kapağı)
+    kor_parlak: 230.0        # bundan parlaksa (güneşe karşı)
+    kor_kontrast: 8.0        # sapma bundan azsa (lens kapalı / buğulu, düz görüntü)
+    kor_suresi: 1.0          # saniye
+
+    # --- Gelişmiş ---
+    od_image_width: 1280     # ZED yakalama genişliği (HD720 = 1280); kutular bu ölçekte gelir
+    gorsel_hz: 15.0          # /zed_alan/gorsel en fazla bu hızda (0 = her kare)
