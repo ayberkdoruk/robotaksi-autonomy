@@ -1,0 +1,29 @@
+# rota_surus ayarları. Hepsi çalışırken değiştirilebilir değil; değiştirince sistemi yeniden başlatın.
+# DİKKAT: Ondalıklı parametreleri "3.0" gibi noktalı yazın.
+
+lokalizasyon:
+  ros__parameters:
+    harita_voksel: 0.3        # m: harita bu sıklıkta seyreltilir (NDT hedefi)
+    tarama_voksel: 0.4        # m: her LiDAR taraması bu sıklıkta seyreltilir
+    maks_mesafe: 40.0         # m: bundan uzak noktalar kullanılmaz
+    ndt_cozunurluk: 1.0       # m: NDT ızgara boyu
+    ndt_maks_tur: 30
+    uygunluk_siniri: 0.5      # m^2: oturmanın ortalama kare uzaklığı bundan büyükse "zayıf"
+    kayip_sayisi: 5           # üst üste bu kadar zayıf turda KAYIP (araç durur)
+    arama_konum: 1.5          # m: başlangıçta verilen konumun ± bu kadar çevresi aranır
+    arama_aci: 30.0           # derece: başlangıçta verilen yönün ± bu kadar çevresi aranır
+    # Aracın kendi gövdesi (LiDAR çerçevesi, x ileri): buluttan kesilir (GLIM ayarıyla aynı)
+    govde_min: [-2.2, -0.75, -1.05]
+    govde_max: [0.7, 0.75, 1.0]
+
+rota_takip:
+  ros__parameters:
+    ileri_bakis: 2.5          # m: rotanın bu kadar ilerisindeki noktaya yönelinir (büyük = yumuşak, geniş viraj)
+    # Aracın ölçüleri (2026-11-28 CAD). Viraj alırken iç / dış tarafa kaçıyorsa bunları düzeltin.
+    dingil_mesafesi: 1.48     # m: ön dingil ile arka dingil arası (CAD çiziminden kaba okuma)
+    lidar_arka_dingil: 1.737  # m: LiDAR'dan arka dingile (geriye doğru), CAD: 1737 mm
+    maks_direksiyon_derece: 30.0
+    bitis_mesafesi: 1.0       # m: rotanın sonuna bu kadar kalınca DUR
+    sapma_siniri: 5.0         # m: rotadan bu kadar uzaklaşınca DUR (arka dingilden ölçülür)
+    baslangic_siniri: 5.0     # m: başlarken araç rotaya bundan uzaksa kalkmaz (arka dingilden)
+    zaman_asimi: 0.5          # s: konum bu kadar gelmezse DUR
