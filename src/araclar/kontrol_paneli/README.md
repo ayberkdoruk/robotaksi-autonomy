@@ -1,0 +1,52 @@
+# kontrol_paneli — Robotaksi Kontrol Merkezi (yeni)
+
+Aracın sistemlerini tek pencereden, terminal açmadan yönetmek için. Dört sekme:
+
+| Sekme | Ne yapılır |
+|---|---|
+| **Otonom Sürüş** | Rotasız (düz git, engelde dur) ya da rota ile sürüş. Bileşen seçimi (ZED, RViz), sistemi başlat / kapat, başlatma adımlarını izle, sürüşü başlat / frene al, karar ve direksiyon |
+| **SLAM Kayıt** | ZED + LiDAR ya da sadece LiDAR ile ham kayıt (araç kumandayla sürülür). Kayıt bitince diske düzgün yazıldığı doğrulanır |
+| **Rota Planlayıcı** | Kayıtların haritaları, haritada rota çizme / kaydetme / silme. Haritası olmayan kayıt için "Haritayı çıkar" (masada, GLIM) |
+| **Araç Ayarları** | Durma / dikkat mesafesi, yol koridoru, yeniden kalkış süresi. Kaydet ve çalışan sisteme uygula ayrı |
+
+Eski `kontrol_merkezi` ile aynı anda açmayın (ikisi de aynı LiDAR'ı yönetir). Kayıt, harita ve rota
+dosyaları ortaktır.
+
+## Açmak
+
+```bash
+ros2 run kontrol_paneli kontrol_paneli                 # ortam yüklüyse
+~/robotaksi_ws/install/kontrol_paneli/lib/kontrol_paneli/kontrol_paneli_baslat   # ortamı kendisi yükler
+```
+Çıktı (kısayoldan açılınca): `~/.ros/kontrol_paneli/kontrol_paneli.log`.
+
+Geliştirici bayrakları (arayüzde seçenek olarak yok):
+```bash
+ros2 run kontrol_paneli kontrol_paneli --kuru --kayittan   # Teensy'ye yazma, sürücüleri açma
+ros2 bag play ~/robotaksi_kayitlar/<kayıt> --topics /rslidar_points --start-offset 8.5   # başka terminalde
+```
+
+## Araçta sürüş sırası
+
+1. **Otonom Sürüş** → Rotasız ya da Rota ile (harita + rota seç) → bileşenler → **Sistemi başlat** (özet + onay).
+2. Adımlar ✓ olunca **HAZIR** yazar; bir adım ✗ ise nedeni ve programın son satırları görünür, sürüş kapalı kalır.
+3. Rota modunda konum bulunamazsa **Başlangıç yerini göster**: haritada aracın yerine tıkla, baktığı yöne sürükle.
+4. Kumandada **SWA → OTONOM**, sonra **Sürüşü başlat** (özet + onay). **Frene al** anında, onaysız.
+5. Acil durumda: kumandada **SWA → MANUEL**.
+
+Direksiyon satırı: rota modunda rota takipçisinin **istediği** açı (ör. "4.2° sağa") ve Teensy'ye
+**giden** servo değeri (25–165, düz ≈ 82). Tekerin gerçek açısı ölçülmüyor (sensör yok).
+Not: Teensy'ye 5'lik bloklarla gider (80..84 → 82), bu yüzden ~2°'den küçük düzeltmeler araca ulaşmaz.
+
+## SLAM kaydı → harita → rota
+
+1. **SLAM Kayıt**: sensörleri ve adı seç → **Kaydı başlat** (onay penceresinde sürüş talimatları) → sür → **Kaydı durdur**.
+   "✓ Kaydedildi" ancak `metadata.yaml` yazılmış ve LiDAR mesajı varsa görünür.
+2. **Rota Planlayıcı**: kaydı seç → **Haritayı çıkar** (birkaç dakika, ekran kartı) → harita görünür.
+3. Haritaya tıklayarak rota çiz → ad ver → **Kaydet**. Rota Otonom Sürüş'te listelenir.
+
+## Ayarlar nereye yazılır
+
+Araç Ayarları `robotaksi_baslat/config/arac_olculeri.yaml` dosyasının TERCİHLER satırlarını değiştirir
+(yorumlar korunur). Launch'lar DUR / DİKKAT mesafelerini ve koridoru bu dosyadan hesaplar
+(`robotaksi_baslat/olculer.py`). **Çalışan sisteme uygula** sadece araç frendeyken açıktır.

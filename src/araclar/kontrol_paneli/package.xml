@@ -1,0 +1,34 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>kontrol_paneli</name>
+  <version>0.1.0</version>
+  <description>Robotaksi Kontrol Merkezi (yeni): Otonom Sürüş, SLAM Kayıt, Rota Planlayıcı ve Araç Ayarları tek pencerede; modüler yapı</description>
+  <maintainer email="ayberkdoruk.dev@gmail.com">Ayberk Doruk</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <!-- Arayüz -->
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>python_qt_binding</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>ament_index_python</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>robotaksi_msgs</exec_depend>
+  <!-- Ortak ortam (ros_ortami.sh) ve ölçü hesabı (robotaksi_baslat.olculer) -->
+  <exec_depend>robotaksi_baslat</exec_depend>
+
+  <!-- Arayüzün başlattığı sistemler -->
+  <exec_depend>lidar_surus</exec_depend>
+  <exec_depend>rota_surus</exec_depend>
+  <exec_depend>slam_kayit</exec_depend>
+  <exec_depend>ros2launch</exec_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>
