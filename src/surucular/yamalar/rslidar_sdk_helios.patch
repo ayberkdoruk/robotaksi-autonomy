@@ -1,16 +1,22 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 5febf7d..28f75ff 100644
+index 5febf7d..20672ab 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -5,7 +5,7 @@ project(rslidar_sdk)
+@@ -5,9 +5,12 @@ project(rslidar_sdk)
  #=======================================
  # Custom Point Type (XYZI,XYZIRT, XYZIF, XYZIRTF)
  #=======================================
 -set(POINT_TYPE XYZI)
 +set(POINT_TYPE XYZIRT)
  
- option(ENABLE_TRANSFORM "Enable transform functions" OFF)
+-option(ENABLE_TRANSFORM "Enable transform functions" OFF)
++# robotaksi: LiDAR'in takilis acisi (roll / pitch / yaw) surucude duzeltilsin
++# (robotaksi_baslat/config/lidar_surucu.yaml). option() degil set(): eski derleme onbellegi
++# OFF kalmis olsa da acik olsun.
++set(ENABLE_TRANSFORM ON)
  if(${ENABLE_TRANSFORM})
+   add_definitions("-DENABLE_TRANSFORM")
+   find_package(Eigen3 REQUIRED)
 diff --git a/config/config.yaml b/config/config.yaml
 index 7bdf0c5..66281d7 100644
 --- a/config/config.yaml
@@ -24,3 +30,15 @@ index 7bdf0c5..66281d7 100644
                                     #               RSM1, RSM1_JUMBO, RSM2, RSM3, RSE1, RSMX, RSEMX.
                                     
        msop_port: 6699              #  Msop port of lidar
+diff --git a/package.xml b/package.xml
+index 8d9d586..ef67de5 100644
+--- a/package.xml
++++ b/package.xml
+@@ -18,6 +18,7 @@
+   <depend>sensor_msgs</depend>
+   <depend>std_msgs</depend>
+   <depend>yaml-cpp</depend>
++  <depend>eigen</depend>
+ 
+   <export>
+      <build_type condition="$ROS_VERSION == 2">ament_cmake</build_type>

@@ -32,14 +32,15 @@
 # 2026-11-25: SolidWorks çiziminden (yandan görünüş) okundu: LiDAR ön çamurluğun hemen
 # arkasında bir direğin üstünde. Araçta metreyle doğrulayın; özellikle LiDAR'ın ortada olduğunu.
 lidar_yukseklik: 1.00    # yerden LiDAR'ın merkezine (CAD: 779 mm teker merkezinden + ~223 mm teker yarıçapı)
-lidar_on_tampon: 0.10    # LiDAR'dan aracın en ön noktasına (ön çamurluk), ileri doğru (CAD)
+lidar_on_tampon: 0.60    # 2026-11-26 sahada: LiDAR 0.20-0.53 m önünde aracın kendisini görüyordu (CAD 0.10 yanlış); metreyle doğrulayın
 lidar_arka_tampon: 2.05  # LiDAR'dan aracın en arka noktasına (2.15 araç boyu − 0.10)
 lidar_sol_kenar: 0.625   # LiDAR'dan aracın sol kenarına (1.25 genişlik, LiDAR ortada VARSAYILDI)
 lidar_sag_kenar: 0.625   # LiDAR'dan aracın sağ kenarına (1.25 genişlik, LiDAR ortada VARSAYILDI)
 
 # --- 2) TERCİHLER (ölçü değil, istersen değiştir) ---
-durma_boslugu: 2.0       # engel / yaya ÖN TAMPONA bu kadar yaklaşınca DUR
-dikkat_boslugu: 4.0      # ön tampona bu kadar yaklaşınca DİKKAT
+durma_boslugu: 3.0       # engel / yaya ÖN TAMPONA bu kadar yaklaşınca DUR
+dikkat_boslugu: 5.0      # ön tampona bu kadar yaklaşınca DİKKAT
 yan_pay: 0.35            # yol koridoru aracın iki yanından bu kadar taşar
 zemin_payi: 0.15         # yerden bu yüksekliğin altı engel sayılmaz (zemin, tümsek)
 govde_payi: 0.10         # aracın kendi gövdesinin çevresinde yok sayılan pay
+kalkis_bekleme: 2.0      # saniye: DUR'dan sonra yol bu kadar süre boş kalınca araç yeniden kalkar

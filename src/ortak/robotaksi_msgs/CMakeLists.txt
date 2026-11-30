@@ -14,6 +14,8 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/NesneDizisi.msg"
   "msg/ZeminDurumu.msg"
   "msg/AracKomutu.msg"
+  "msg/KameraAlanDurumu.msg"
+  "msg/RotaKomutu.msg"
   DEPENDENCIES std_msgs geometry_msgs
 )
 
