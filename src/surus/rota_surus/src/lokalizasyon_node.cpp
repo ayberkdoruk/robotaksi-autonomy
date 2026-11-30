@@ -43,6 +43,11 @@
 using Nokta = pcl::PointXYZ;
 using Bulut = pcl::PointCloud<Nokta>;
 
+// NDT durma eşiği. PCL bunu son adımın uzaklığının KARESİYLE karşılaştırır (m^2): 1e-4 = 1 cm.
+// Aramada yüzlerce aday denendiği için kaba (10 cm): adım boyu da 0.1 m, yani aday başına tek adım.
+constexpr double EPS_TAKIP = 1e-4;
+constexpr double EPS_ARAMA = 0.01;
+
 class LokalizasyonNode : public rclcpp::Node
 {
 public:
@@ -84,7 +89,6 @@ public:
     }
     harita_.reset(new Bulut);
     seyrelt(ham, harita_, harita_voksel_);
-    ndt_.setTransformationEpsilon(0.01);
     ndt_.setStepSize(0.1);
     ndt_.setResolution(declare_parameter<double>("ndt_cozunurluk", 1.0));
     ndt_.setMaximumIterations(static_cast<int>(declare_parameter<int64_t>("ndt_maks_tur", 30)));
@@ -143,8 +147,10 @@ private:
   }
 
   // NDT ile oturt; uygunluk (ortalama kare uzaklık) döner, oturmazsa sonsuz
-  double oturt(const Bulut::Ptr & tarama, const Eigen::Isometry3d & tahmin, Eigen::Isometry3d & sonuc)
+  double oturt(const Bulut::Ptr & tarama, const Eigen::Isometry3d & tahmin, Eigen::Isometry3d & sonuc,
+    double eps)
   {
+    ndt_.setTransformationEpsilon(eps);
     ndt_.setInputSource(tarama);
     Bulut hizali;
     ndt_.align(hizali, tahmin.matrix().cast<float>());
@@ -195,7 +201,8 @@ private:
       for (double dx = -konum; dx <= konum + 1e-6; dx += adim_k) {
         for (double dy = -konum; dy <= konum + 1e-6; dy += adim_k) {
           Eigen::Isometry3d s;
-          const double u = oturt(tarama, poz(x0 + dx, y0 + dy, z0, yaw0 + da * M_PI / 180.0), s);
+          const double u = oturt(tarama, poz(x0 + dx, y0 + dy, z0, yaw0 + da * M_PI / 180.0), s,
+            EPS_ARAMA);
           if (u < en_iyi_uygunluk && egim(s) <= maks_egim_) {
             en_iyi_uygunluk = u;
             en_iyi = s;
@@ -258,7 +265,7 @@ private:
       adim.linear() = Eigen::Quaterniond::Identity().slerp(hareket_tahmini_,
           Eigen::Quaterniond(hareket_.linear())).toRotationMatrix();
       const Eigen::Isometry3d tahmin = poz_ * adim;
-      uygunluk = oturt(tarama, tahmin, sonuc);
+      uygunluk = oturt(tarama, tahmin, sonuc, EPS_TAKIP);
       iyi = uygunluk < uygunluk_siniri_;
       if (iyi) {
         neden = mantiksiz(tahmin, sonuc, kat);
