@@ -29,7 +29,8 @@ Kayıtla masada denemek için `surucu:=false kuru:=true` ver ve `ros2 bag play <
 ile kaydı oynat.
 
 ## Ne zaman durur (`ROTA_DUR`, fren)
-- Rota bitti (sona 1 m kaldı).
+- Rota bitti: LiDAR (haritadaki ok) son noktaya 1 m kalınca (`bitis_mesafesi`). Kalıcıdır; yeniden sürmek
+  için sistemi kapatıp başlatın.
 - Konum yok ya da KAYIP: üst üste 5 taramada harita oturmadı.
 - Araç rotadan 5 m'den fazla saptı.
 - Başlarken araç rotaya 5 m'den uzak.

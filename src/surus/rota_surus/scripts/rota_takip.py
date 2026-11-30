@@ -127,7 +127,9 @@ class RotaTakip(Node):
         pencere = uz[self.ilerleme:max(bitis_i, self.ilerleme + 1)]
         self.ilerleme += int(np.argmin(pencere))
         sapma = float(uz[self.ilerleme])
-        kalan = float(self.kumulatif[-1] - self.kumulatif[self.ilerleme])
+        # Kalan yol LiDAR'dan sayılır (haritadaki ok); izlenen nokta arka dingil, o geride kalır.
+        # İlerleme geri gitmediği için BITTI kalıcıdır: yeniden sürüş için sistem yeniden başlatılır.
+        kalan = max(0.0, float(self.kumulatif[-1] - self.kumulatif[self.ilerleme]) - self.lidar_arka_dingil)
 
         if kalan < self.bitis:
             self._yayinla(0.0, True, "rota bitti", "BITTI rota tamamlandi")

@@ -23,7 +23,7 @@ rota_takip:
     dingil_mesafesi: 1.48     # m: ön dingil ile arka dingil arası (CAD çiziminden kaba okuma)
     lidar_arka_dingil: 1.737  # m: LiDAR'dan arka dingile (geriye doğru), CAD: 1737 mm
     maks_direksiyon_derece: 30.0
-    bitis_mesafesi: 1.0       # m: rotanın sonuna bu kadar kalınca DUR
+    bitis_mesafesi: 1.0       # m: LiDAR (haritadaki ok) rotanın sonuna bu kadar kalınca FREN, bir daha kalkmaz
     sapma_siniri: 5.0         # m: rotadan bu kadar uzaklaşınca DUR (arka dingilden ölçülür)
     baslangic_siniri: 5.0     # m: başlarken araç rotaya bundan uzaksa kalkmaz (arka dingilden)
     zaman_asimi: 0.5          # s: konum bu kadar gelmezse DUR
