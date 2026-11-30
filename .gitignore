@@ -14,6 +14,8 @@ __pycache__/
 # Yerel araç/not klasörleri
 .superpowers/
 docs/superpowers/
+CLAUDE.md
+graphify-out/
 
 # LiDAR kayıtları depoya girmez (büyük dosyalar)
 *.mcap
