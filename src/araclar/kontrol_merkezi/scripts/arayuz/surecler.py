@@ -234,6 +234,9 @@ DIS_DESENLER = {
     "launch": ("ros2 launch (lidar_algilama / kontrol_merkezi)", "launch (lidar_algilama|kontrol_merkezi)",
                lambda arg: (_ros2_alt_komut(arg, "launch", "lidar_algilama")
                             or _ros2_alt_komut(arg, "launch", "kontrol_merkezi"))),
+    "surus_launch": ("ros2 launch (lidar_surus / slam_kayit)", "launch (lidar_surus|slam_kayit)",
+                     lambda arg: (_ros2_alt_komut(arg, "launch", "lidar_surus")
+                                  or _ros2_alt_komut(arg, "launch", "slam_kayit"))),
 }
 
 

@@ -392,11 +392,24 @@ class YelpazeCizimi(QWidget):
         dilim(a["menzil"], tema.renk("kutulama", 14), kutulama_kalem,
               a["nesne_merkez_aci"], a["nesne_gorus_genisligi"])
 
+        # Koridor (engel_node koridor_genislik > 0): bakış yönünde ileri0..ileri1 arası şerit
+        koridor_yari = a.get("engel_koridor_genislik", 0.0) / 2.0
+        yc, ys = math.cos(math.radians(merkez)), math.sin(math.radians(merkez))
+
+        def serit(ileri1, dolgu, kalem, ileri0=0.0):
+            koseler = [ekran(d * yc - yan * ys, d * ys + yan * yc)
+                       for d, yan in ((ileri0, -koridor_yari), (ileri1, -koridor_yari),
+                                      (ileri1, koridor_yari), (ileri0, koridor_yari))]
+            p.setPen(kalem)
+            p.setBrush(QBrush(dolgu) if dolgu is not None else Qt.NoBrush)
+            p.drawPolygon(QPolygonF(koseler))
+
         # Uyarı bölgeleri: DİKKAT (sarı), DUR (kırmızı), yok sayılan yakın bölge
-        dilim(dikkat, tema.renk("dikkat", 60), QPen(tema.renk("dikkat"), 2))
-        dilim(dur, tema.renk("dur", 105), QPen(tema.renk("dur"), 2))
+        bolge = serit if koridor_yari > 0 else dilim
+        bolge(dikkat, tema.renk("dikkat", 60), QPen(tema.renk("dikkat"), 2))
+        bolge(dur, tema.renk("dur", 105), QPen(tema.renk("dur"), 2))
         if yakin > 0:
-            dilim(yakin, tema.renk("cizim_zemin"), QPen(tema.renk("cizim_yazi", 90), 1, Qt.DotLine))
+            bolge(yakin, tema.renk("cizim_zemin"), QPen(tema.renk("cizim_yazi", 90), 1, Qt.DotLine))
 
         # Gövde kutusu: içindeki noktalar yok sayılır
         if a["govde_x_max"] > a["govde_x_min"] and a["govde_y_max"] > a["govde_y_min"]:

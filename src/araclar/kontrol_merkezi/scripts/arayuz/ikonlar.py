@@ -267,6 +267,26 @@ def kart_ikonu_ciz(p, r, tur):
         p.setBrush(tema.renk("kart_oynat"))
         p.drawPolygon(QPolygonF([QPointF(cx - s * .12, cy - s * .2), QPointF(cx + s * .22, cy),
                                  QPointF(cx - s * .12, cy + s * .2)]))
+    elif tur == "baslat":   # direksiyon simidi
+        p.setBrush(Qt.NoBrush)
+        p.setPen(_kalem(tema.renk("kart_baslat"), max(2.0, s * .07)))
+        p.drawEllipse(QPointF(cx, cy), s * .40, s * .40)
+        p.setPen(_kalem(tema.renk("kart_baslat", 200), max(2.0, s * .06)))
+        for dx, dy in ((-.40, 0.0), (.40, 0.0), (0.0, .40)):
+            p.drawLine(QPointF(cx, cy), QPointF(cx + s * dx, cy + s * dy))
+        p.setPen(Qt.NoPen)
+        p.setBrush(tema.renk("kart_baslat"))
+        p.drawEllipse(QPointF(cx, cy), s * .11, s * .11)
+    elif tur == "rota":   # noktalı yol
+        noktalar = [QPointF(cx - s * .38, cy + s * .28), QPointF(cx - s * .08, cy - s * .05),
+                    QPointF(cx + s * .12, cy + s * .2), QPointF(cx + s * .38, cy - s * .3)]
+        p.setBrush(Qt.NoBrush)
+        p.setPen(_kalem(tema.renk("kart_rota", 170), max(2.0, s * .06)))
+        p.drawPolyline(QPolygonF(noktalar))
+        p.setPen(Qt.NoPen)
+        for i, n in enumerate(noktalar):
+            p.setBrush(tema.renk("guvenli") if i == 0 else tema.renk("dur") if i == 3 else tema.renk("kart_rota"))
+            p.drawEllipse(n, s * .08, s * .08)
     p.restore()
 
 

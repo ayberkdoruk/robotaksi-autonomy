@@ -111,6 +111,11 @@ AYARLAR = [
     A("gorus_genisligi", ENGEL, "Görüş genişliği", "°", 10.0, 360.0, 1.0, 90.0,
       "Yelpazenin toplam açısı. 90 → bakış yönünün 45° sağından 45° soluna kadar. "
       "360 → her yön.", "uyari"),
+    A("engel_koridor_genislik", ENGEL, "Koridor genişliği", "m", 0.0, 10.0, 0.05, 0.0,
+      "0 = yelpaze (bakış yönü + görüş genişliği). 0'dan büyükse bakış yönünde bu genişlikte "
+      "bir KORİDOR izlenir: tampondan itibaren her mesafede aynı genişlik, mesafe ileri ölçülür, "
+      "görüş genişliği kullanılmaz. Araçta aracın genişliği + iki yanda pay (ör. 1.95).",
+      "uyari", ros_adi="koridor_genislik"),
     A("dur_mesafesi", ENGEL, "DUR mesafesi", "m", 0.3, 10.0, 0.1, 2.0,
       "Engel bundan yakınsa karar DUR olur (çizimde ve RViz'de kırmızı yay).", "uyari"),
     A("dikkat_mesafesi", ENGEL, "DİKKAT mesafesi", "m", 0.5, 20.0, 0.1, 5.0,

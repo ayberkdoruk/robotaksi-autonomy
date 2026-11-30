@@ -17,6 +17,7 @@ ORTAK = {
     "dur": "#e5484d", "dikkat": "#f2b01e", "guvenli": "#30a46c", "veri_yok": "#5b6570",
     "yaya": "#4ea4ff", "yapi": "#9aa5b1", "engel": "#ff8a3d", "kutulama": "#64bfff",
     "kart_engel": "#f2b01e", "kart_izle": "#3e8ee8", "kart_kayit": "#e5484d", "kart_oynat": "#30a46c",
+    "kart_baslat": "#8b5cf6", "kart_rota": "#14b8a6",
 }
 
 KOYU = dict(ORTAK, **{

@@ -3,7 +3,7 @@ Arka plandaki programların komut satırları.
 
 Programlar 'ros2 run' yerine doğrudan çalıştırılır (araya fazladan süreç girmesin,
 kapatma sinyali doğrudan programa gitsin). Ayarlar launch dosyalarıyla AYNI:
-  - sürücü: rslidar_sdk/launch/start.py gibi, kendi config.yaml'ı ile
+  - sürücü: robotaksi_baslat/config/lidar_surucu.yaml ile (takılış açısı düzeltmesi dahil)
   - engel_node / nesne_node: config/*.yaml + ~/.ros/kontrol_merkezi/son_ayarlar.yaml
 """
 
@@ -50,8 +50,10 @@ def _params(node):
 
 
 def surucu():
-    # rslidar_sdk/launch/start.py ile aynı: namespace rslidar_sdk, config_path boş (kendi config.yaml'ı)
-    return [paket_programi("rslidar_sdk", "rslidar_sdk_node"), "--ros-args", "-r", "__ns:=/rslidar_sdk"]
+    # lidar_sistem.launch.py ile aynı: namespace rslidar_sdk, robotaksi_baslat'taki sürücü ayarı
+    ayar = os.path.join(get_package_share_directory("robotaksi_baslat"), "config", "lidar_surucu.yaml")
+    return [paket_programi("rslidar_sdk", "rslidar_sdk_node"), "--ros-args", "-r", "__ns:=/rslidar_sdk",
+            "-p", f"config_path:={ayar}"]
 
 
 def engel_node():

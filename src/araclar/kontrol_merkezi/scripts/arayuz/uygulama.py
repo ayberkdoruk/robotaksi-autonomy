@@ -21,6 +21,8 @@ from . import ikonlar, tema
 from .algilama import AlgilamaBolumu
 from .ana_ekran import AnaEkran, GenelAyarlarPenceresi
 from .ayar_tanim import GenelAyarlar
+from .baslat import BaslatSayfasi
+from .rota import RotaSayfasi
 from .bolumler import EngelSayfasi, IzleSayfasi, KayitSayfasi, OynatSayfasi
 from .kayitlar import KayitYapici
 from .ros_baglanti import RosBaglanti
@@ -32,6 +34,10 @@ CATISMALAR = {
     "oynatici": ["surucu", "oynatici", "launch"],
     "engel": ["engel", "launch"],
     "nesne": ["nesne", "launch"],
+    # Başlat bölümü: kendi sürücüsünü açan launch'lar
+    "surus": ["surucu", "oynatici", "engel", "nesne", "launch", "surus_launch"],
+    "slam": ["surucu", "oynatici", "launch", "surus_launch"],
+    "rota": ["surucu", "oynatici", "engel", "nesne", "launch", "surus_launch"],
 }
 
 
@@ -53,7 +59,8 @@ class AnaPencere(QMainWindow):
         self.yigin = QStackedWidget()
         self.setCentralWidget(self.yigin)
         self.sayfalar = {"ana": AnaEkran(self), "engel": EngelSayfasi(self), "izle": IzleSayfasi(self),
-                         "kayit": KayitSayfasi(self), "oynat": OynatSayfasi(self)}
+                         "kayit": KayitSayfasi(self), "oynat": OynatSayfasi(self),
+                         "baslat": BaslatSayfasi(self), "rota": RotaSayfasi(self)}
         for s in self.sayfalar.values():
             self.yigin.addWidget(s)
         self.aktif = self.sayfalar["ana"]
@@ -80,6 +87,8 @@ class AnaPencere(QMainWindow):
     def bolum_ac(self, ad, **secenek):
         yeni = self.sayfalar[ad]
         if yeni is self.aktif:
+            return
+        if hasattr(self.aktif, "ayrilabilir_mi") and not self.aktif.ayrilabilir_mi():
             return
         # Kayıt sadece sürücüye bağlı: yeni bölümde de sürücü açık kalacaksa kayıt sürer
         if self.kayit.kayitta:
@@ -225,6 +234,9 @@ class AnaPencere(QMainWindow):
         if self.kayit.kayitta and QMessageBox.question(
                 self, "Kayıt sürüyor", "Kayıt hâlâ sürüyor. Kayıt düzgünce kapatılıp çıkılsın mı?") \
                 != QMessageBox.Yes:
+            olay.ignore()
+            return
+        if hasattr(self.aktif, "ayrilabilir_mi") and not self.aktif.ayrilabilir_mi():
             olay.ignore()
             return
         self.aktif.ayrildi()

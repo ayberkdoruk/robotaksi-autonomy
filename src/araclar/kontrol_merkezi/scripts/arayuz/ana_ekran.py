@@ -138,6 +138,14 @@ class AnaEkran(QWidget):
 
         # ---------------- bölüm kartları ----------------
         self.kartlar = {
+            "baslat": KartDugmesi("baslat", "Başlat",
+                                  "Tek tıkla: aracı otonom sür (aşama aşama) ya da SLAM kaydı al. "
+                                  "Terminale komut yazmak yok.",
+                                  "Otonom sürüş · SLAM kaydı"),
+            "rota": KartDugmesi("rota", "Rota",
+                                "Hazır haritada waypoint ile rota çiz; araç haritada yerini bulup "
+                                "rotayı takip etsin.",
+                                "Harita · rota · rotada sürüş"),
             "engel": KartDugmesi("engel", "Engel Algılama",
                                  "Canlı LiDAR'dan DUR / DİKKAT / GÜVENLİ kararı, nesne kutuları ve "
                                  "çalışırken değişen tüm ayarlar.",
@@ -159,6 +167,7 @@ class AnaEkran(QWidget):
         izgara.setSpacing(14)
         for i, (ad, k) in enumerate(self.kartlar.items()):
             k.clicked.connect(lambda _=False, ad=ad: self.app.bolum_ac(ad))
+            # Başlat ve Rota en üstte yan yana, diğerleri altta ikişer
             izgara.addWidget(k, i // 2, i % 2)
 
         alt = etiket("Bir bölüme girince gereken programlar kendiliğinden açılır. "

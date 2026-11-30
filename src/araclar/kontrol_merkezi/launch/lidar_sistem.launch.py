@@ -6,9 +6,9 @@
 
 Masaüstündeki "Engel Algılama" kısayolu (engel_sistemi_baslat.sh) da bunu çalıştırır.
 
-NOT: LiDAR sürücüsü, rslidar_sdk'nın kendi start.py dosyasındakiyle AYNI şekilde
-başlatılır (kendi config.yaml dosyasını kullanır). Sürücünün hiçbir ayarı
-burada değiştirilmez. Sadece RViz, bizim hazır ayarlı ekranımızla açılır.
+NOT: LiDAR sürücüsü robotaksi_baslat/config/lidar_surucu.yaml ile başlatılır
+(sürücünün kendi config.yaml'ı değil). LiDAR'ın takılış açısı düzeltmesi oradadır:
+  ros2 run robotaksi_baslat lidar_yon_ayari
 """
 
 import os
@@ -34,13 +34,14 @@ def generate_launch_description():
     panel_arg = DeclareLaunchArgument(
         'panel', default_value='true', description='Ayar panelini de ac (true/false)')
 
-    # 1) LiDAR sürücüsü — rslidar_sdk/launch/start.py ile birebir aynı ayarlar
+    # 1) LiDAR sürücüsü — robotaksi_baslat'taki ayarla (takılış açısı düzeltmesi dahil)
     surucu = Node(
         namespace='rslidar_sdk',
         package='rslidar_sdk',
         executable='rslidar_sdk_node',
         output='screen',
-        parameters=[{'config_path': ''}],  # boş = sürücünün kendi config.yaml'ı
+        parameters=[{'config_path': os.path.join(
+            get_package_share_directory('robotaksi_baslat'), 'config', 'lidar_surucu.yaml')}],
         condition=IfCondition(LaunchConfiguration('surucu')),
     )
 

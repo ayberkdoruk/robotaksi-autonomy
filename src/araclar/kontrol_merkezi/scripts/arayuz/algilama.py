@@ -161,7 +161,10 @@ class AlgilamaGorunumu(QWidget):
     @staticmethod
     def _bolge_metni(d):
         g = d["gorus_genisligi"]
-        if g >= 360:
+        if d.get("engel_koridor_genislik", 0.0) > 0:
+            yon = (f"<b>{aciyi_anlat(d['merkez_aci'])}</b> yönünde "
+                   f"<b>{d['engel_koridor_genislik']:.2f} m</b> genişlikte koridor")
+        elif g >= 360:
             yon = "<b>her yön (360°)</b>"
         else:
             yon = (f"<b>{aciyi_anlat(d['merkez_aci'] - g / 2)}</b> ile "
