@@ -26,6 +26,7 @@
   <depend>robotaksi_msgs</depend>
 
   <!-- Sadece çalışma anında gerekli: launch dosyası için -->
+  <exec_depend>robotaksi_baslat</exec_depend>  <!-- olculer.py (araç ölçüleri hesabı) -->
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
   <exec_depend>ament_index_python</exec_depend>

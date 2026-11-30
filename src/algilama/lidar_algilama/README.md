@@ -22,8 +22,12 @@ Arayüz, ayar paneli ve kayıt/oynatma [`kontrol_merkezi`](../../araclar/kontrol
 ## ✨ Ne yapar?
 
 **`engel_node` — sektör tabanlı engel durumu**
-- LiDAR'ın etrafında istediğiniz yöne, istediğiniz genişlikte bir **yelpaze** (sektör) çizer.
-- Yelpazenin içindeki, yükseklik ve mesafe filtresinden geçen noktalara bakar.
+- LiDAR'ın etrafında istediğiniz yöne, istediğiniz genişlikte bir **yelpaze** (sektör) ya da
+  (`koridor_genislik` > 0) aracın önünde sabit genişlikte bir **koridor** izler. Araçta koridor
+  kullanılır: yelpaze tamponun hemen önünde aracın genişliğinden dar kalır.
+- Alanın içindeki, yükseklik ve mesafe filtresinden geçen noktalara bakar.
+- **Kör sensör kontrolü** (`kor_kontrol`): alanda beklenen yükseklikte zemin görmüyorsa (önü
+  kapalı / kirli, LiDAR yukarı kaymış) `kor = true` yayınlar: "boş" görünen alana güvenilmez.
 - En yakın engelin hangi bölgede olduğunu **DUR** (kırmızı), **DİKKAT** (sarı) veya **GÜVENLİ** (yeşil)
   olarak, mesafesi ve konumuyla birlikte `/engel/durum`'da yayınlar. Bu bir sürüş komutu değildir:
   bu bilgiyle ne yapılacağına sürüş yöntemi karar verir.
@@ -99,8 +103,12 @@ flowchart LR
 
 ### `engel_node` her turda (10 Hz)
 
-1. **Yelpaze testi** — noktanın yatay yönü, bakış yönünden `gorus_genisligi / 2`'den fazla sapıyorsa atılır.
+1. **Alan testi** — yelpazede: noktanın yatay yönü bakış yönünden `gorus_genisligi / 2`'den fazla sapıyorsa
+   atılır. Koridorda: bakış yönüne göre yana uzaklığı `koridor_genislik / 2`'den fazlaysa atılır ve
+   mesafe olarak **ileri** uzaklık kullanılır.
 2. **Mesafe filtresi** — `min_mesafe`'den yakın (aracın kendisi, masa) ve `dikkat_mesafesi`'nden uzak noktalar atılır.
+   (Kör kontrolü açıksa alandaki `zemin_z ± zemin_tolerans` bandındaki noktalar burada sayılır; 3 tur üst
+   üste `kor_min_nokta`'dan az çıkarsa `kor = true`.)
 3. **Yükseklik filtresi** — `z_min` altındaki (zemin) ve `z_max` üstündeki (tavan, ağaç dalı) noktalar atılır.
 4. **Gürültü filtresi** — kalan nokta sayısı `min_nokta_sayisi`'ndan azsa engel yok sayılır. Engel mesafesi
    olarak en yakın noktanın değil, **en yakın N'inci noktanın** mesafesi kullanılır (tek bir yansıma DUR verdiremez).
@@ -242,6 +250,11 @@ Açılar derece: **0 = ön, +90 = sol, −90 = sağ, 180 = arka**.
 |---|---|---|
 | `merkez_aci` | `0.0` | Yelpazenin baktığı yön (°) |
 | `gorus_genisligi` | `90.0` | Yelpazenin toplam açısı (°). `360` = her yön |
+| `koridor_genislik` | `0.0` | `0` = yelpaze. `> 0`: bakış yönünde bu genişlikte koridor (m), mesafe ileri ölçülür. Araçta launch ölçülerden verir (1.95) |
+| `kor_kontrol` | `false` | Alanda zemin görülmüyorsa `kor` yayınla. Araçta launch açar |
+| `zemin_z` | `-1.0` | Zeminin LiDAR'a göre beklenen yüksekliği (m). Araçta launch `-lidar_yukseklik` verir |
+| `zemin_tolerans` | `0.25` | `zemin_z ±` bu kadar zemin sayılır (m) |
+| `kor_min_nokta` | `30` | Alanda bundan az zemin noktası varsa kör |
 | `min_mesafe` | `0.3` | Bundan yakın noktalar yok sayılır (aracın kendisi, masa) |
 | `z_min` | `-1.2` | LiDAR merkezinden bu kadar aşağısı yok sayılır — **zeminin biraz üstünde olmalı** |
 | `z_max` | `1.0` | LiDAR merkezinden bu kadar yukarısı yok sayılır (tavan, dal, köprü) |
@@ -346,9 +359,11 @@ uint8 DUR = 2
 
 std_msgs/Header header             # gelen nokta bulutunun başlığı (zaman + frame)
 uint8 durum                        # GUVENLI | DIKKAT | DUR (histerezisli)
-bool engel_var                     # yelpazede en az min_nokta_sayisi nokta var mı
-float32 mesafe                     # en yakın N'inci noktanın mesafesi (m); engel yoksa +inf
+bool engel_var                     # alanda en az min_nokta_sayisi nokta var mı
+float32 mesafe                     # en yakın N'inci noktanın mesafesi (m; koridorda ileri); engel yoksa +inf
 geometry_msgs/Point engel_noktasi  # durumu belirleyen nokta; engel yoksa (0, 0, 0)
+bool kor                           # kor_kontrol açıkken: alanda zemin görülmüyor, ölçüme güvenme
+uint32 zemin_nokta_sayisi          # alanda zemin bandındaki nokta sayısı
 ```
 
 Durumu metinle değil sabitle karşılaştırın; yazım hatası derleme / çalışma anında yakalanır:

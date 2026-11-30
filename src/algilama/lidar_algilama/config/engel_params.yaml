@@ -9,6 +9,10 @@ engel_node:
     # --- 1) Nereye bakılsın? ---
     merkez_aci: 0.0          # Bakış yönü (derece). 0 = ön, +90 = sol, -90 = sağ, 180 = arka
     gorus_genisligi: 90.0    # Yelpazenin toplam açısı (derece). 360 = her yön
+    # 0 = yelpaze. > 0: merkez_aci yönünde bu genişlikte (metre) KORİDOR; gorus_genisligi
+    # kullanılmaz, mesafe ileri ölçülür. Araçta launch bunu araç ölçülerinden verir
+    # (genişlik + iki yanda yan_pay).
+    koridor_genislik: 0.0
 
     # --- 2) Hangi noktalar yok sayılsın? ---
     min_mesafe: 0.3          # Bundan yakın noktalar yok sayılır (metre)
@@ -24,6 +28,15 @@ engel_node:
 
     # --- Gelişmiş (panelde yok) ---
     canli_izleme: true       # true: her turda karar + mesafe terminale yazılır
+
+    # Kör sensör kontrolü: alanda beklenen yükseklikte zemin görülmüyorsa /engel/durum'da
+    # kor = true (LiDAR'ın önü kapalı / kirli ya da LiDAR yukarı kaymış: alan "boş" görünür ama
+    # değildir). lidar_surus bunu VERI_YOK sayar ve fren yapar. Masada zemin olmadığı için
+    # kapalı; araçta launch arac_olculeri'nden açar (zemin_z = -lidar_yukseklik).
+    kor_kontrol: false
+    zemin_z: -1.0            # zeminin LiDAR merkezine göre beklenen yüksekliği (metre)
+    zemin_tolerans: 0.25     # zemin_z ± bu kadar zemin sayılır (metre); yokuşta artırın
+    kor_min_nokta: 30        # alanda bundan az zemin noktası varsa kör (3 tur üst üste)
 
 # NOT: Panelde "uygulanan" son ayarlar ~/.ros/kontrol_merkezi/son_ayarlar.yaml
 # dosyasına otomatik kaydedilir ve açılışta bu dosyanın ÜSTÜNE yüklenir.

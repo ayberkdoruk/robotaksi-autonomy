@@ -2,9 +2,20 @@
 // engel_node.cpp
 //
 // RoboSense Helios 32 LiDAR'ın nokta bulutunu (/rslidar_points) dinler,
-// seçilen yöndeki (sektördeki) engellere bakarak DUR / DIKKAT / GUVENLI
+// seçilen alandaki engellere bakarak DUR / DIKKAT / GUVENLI
 // bölge durumunu belirler ve /engel/durum (robotaksi_msgs/EngelDurumu) olarak yayınlar.
 // Bu bir sürüş komutu değildir; ne yapılacağına sürüş yöntemi karar verir.
+//
+// Alan iki biçimde olabilir:
+//   - yelpaze (koridor_genislik = 0): merkez_aci etrafında gorus_genisligi kadar pasta dilimi,
+//     mesafe = yatay uzaklık. Her yöne bakmak (360°) için.
+//   - koridor (koridor_genislik > 0): merkez_aci yönünde, koridor_genislik genişliğinde
+//     dikdörtgen, mesafe = İLERİ uzaklık. Araçta: aracın genişliği + pay, tampondan itibaren
+//     her mesafede aynı genişlik (yelpaze yakında daralır, uzakta yol kenarına taşar).
+//
+// Kör sensör kontrolü (kor_kontrol): alanda beklenen yükseklikte (zemin_z ± zemin_tolerans)
+// en az kor_min_nokta zemin noktası görülmüyorsa (LiDAR'ın önü kapalı / kirli, LiDAR yukarı
+// kaymış) "kor" yayınlanır: alan boş görünse de bu ölçüme güvenilmemeli.
 //
 // NOT: Bu node LiDAR'ın kendisine veya sürücüsüne HİÇBİR ayar göndermez.
 //      Sadece sürücünün yayınladığı noktaları okur ve kendi içinde filtreler.
@@ -56,7 +67,15 @@ struct Ayarlar
   double z_max = 1.0;             // metre: bundan yüksek noktalar yok sayılır (tavan)
   int min_nokta_sayisi = 10;      // engel sayılması için gereken en az nokta
   bool canli_izleme = true;       // her turda terminale yaz
+  double koridor_genislik = 0.0;  // metre: > 0 ise alan yelpaze değil bu genişlikte koridor
+  bool kor_kontrol = false;       // zemin görülmüyorsa "kor" yayınla
+  double zemin_z = -1.0;          // metre: zeminin LiDAR'a göre beklenen yüksekliği
+  double zemin_tolerans = 0.25;   // metre: zemin_z ± bu kadar "zemin" sayılır
+  int kor_min_nokta = 30;         // alanda bundan az zemin noktası varsa kör
 };
+
+// Kör kararı bu kadar tur üst üste aynı çıkmadan değişmez (tek turluk boşluk / gürültü saymasın)
+constexpr int KOR_TUR = 3;
 
 // -----------------------------------------------------------------------------
 // Sektör testi için her mesajda BİR KEZ hesaplanan değerler.
@@ -68,6 +87,8 @@ struct Sektor
   double yon_y;      // y bileşeni = sin(merkez_aci)
   double cos_yari;   // cos(gorus_genisligi / 2)
   bool tam_daire;    // gorus_genisligi 360 ise her nokta sektörün içindedir
+  bool koridor;      // koridor_genislik > 0
+  double yari;       // koridor_genislik / 2
 };
 
 Sektor sektorHazirla(const Ayarlar & a)
@@ -77,6 +98,8 @@ Sektor sektorHazirla(const Ayarlar & a)
   s.yon_y = std::sin(a.merkez_aci * DERECE_RADYAN);
   s.cos_yari = std::cos(a.gorus_genisligi / 2.0 * DERECE_RADYAN);
   s.tam_daire = a.gorus_genisligi >= 360.0;
+  s.koridor = a.koridor_genislik > 0.0;
+  s.yari = a.koridor_genislik / 2.0;
   return s;
 }
 
@@ -97,10 +120,41 @@ bool sektorIcindeMi(double x, double y, double r, const Sektor & s)
   return x * s.yon_x + y * s.yon_y >= r * s.cos_yari;
 }
 
+// Nokta izlenen alanda mı? İçindeyse mesafesini (yelpazede yatay, koridorda ileri) yazar.
+// min_kare / max_kare: yelpaze için mesafe sınırlarının kareleri (karekök almamak için).
+bool alandaMi(
+  double x, double y, const Ayarlar & a, const Sektor & s, double ust_sinir,
+  double min_kare, double max_kare, double & mesafe)
+{
+  if (s.koridor) {
+    // Noktayı bakış yönüne göre "ileri" ve "yana" ayır (iç çarpım / dik bileşen)
+    const double ileri = x * s.yon_x + y * s.yon_y;
+    if (ileri <= a.min_mesafe || ileri >= ust_sinir) {
+      return false;
+    }
+    const double yanal = y * s.yon_x - x * s.yon_y;
+    if (std::abs(yanal) > s.yari) {
+      return false;
+    }
+    mesafe = ileri;
+    return true;
+  }
+  const double r_kare = x * x + y * y;
+  if (r_kare <= min_kare || r_kare >= max_kare) {
+    return false;
+  }
+  const double r = std::sqrt(r_kare);
+  if (!sektorIcindeMi(x, y, r, s)) {
+    return false;
+  }
+  mesafe = r;
+  return true;
+}
+
 // Filtreyi geçen bir noktanın mesafesi ve konumu
 struct EngelNoktasi
 {
-  double r;        // yatay mesafe (metre)
+  double r;        // mesafe (metre): yelpazede yatay, koridorda ileri
   double x, y, z;  // konum (metre)
 };
 
@@ -290,6 +344,29 @@ private:
     rcl_interfaces::msg::ParameterDescriptor canli_tanim;
     canli_tanim.description = "Her turda durum ve mesafeyi terminale yaz";
     ayarlar_.canli_izleme = declare_parameter<bool>("canli_izleme", true, canli_tanim);
+
+    // --- 5) Alanın biçimi ---
+    ayarlar_.koridor_genislik = ondalikParametre("koridor_genislik", 0.0, 0.0, 10.0,
+      "0 = yelpaze (merkez_aci + gorus_genisligi). > 0: merkez_aci yonunde bu genislikte "
+      "koridor, mesafe ileri olculur (metre)");
+
+    // --- 6) Kör sensör kontrolü ---
+    rcl_interfaces::msg::ParameterDescriptor kor_tanim;
+    kor_tanim.description = "Alanda beklenen yukseklikte zemin gorulmuyorsa 'kor' yayinla";
+    ayarlar_.kor_kontrol = declare_parameter<bool>("kor_kontrol", false, kor_tanim);
+    ayarlar_.zemin_z = ondalikParametre("zemin_z", -1.0, -3.0, 0.0,
+      "Zeminin LiDAR merkezine gore beklenen yuksekligi (metre)");
+    ayarlar_.zemin_tolerans = ondalikParametre("zemin_tolerans", 0.25, 0.05, 1.0,
+      "zemin_z +- bu kadar zemin sayilir (metre)");
+    rcl_interfaces::msg::ParameterDescriptor kor_nokta_tanim;
+    kor_nokta_tanim.description = "Alanda bundan az zemin noktasi varsa LiDAR kor sayilir";
+    rcl_interfaces::msg::IntegerRange kor_aralik;
+    kor_aralik.from_value = 1;
+    kor_aralik.to_value = 10000;
+    kor_aralik.step = 1;
+    kor_nokta_tanim.integer_range.push_back(kor_aralik);
+    ayarlar_.kor_min_nokta = static_cast<int>(
+      declare_parameter<int64_t>("kor_min_nokta", 30, kor_nokta_tanim));
   }
 
   // Çalışırken parametre değişince ROS bu fonksiyonu çağırır
@@ -319,6 +396,16 @@ private:
         yeni.min_nokta_sayisi = static_cast<int>(p.as_int());
       } else if (ad == "canli_izleme") {
         yeni.canli_izleme = p.as_bool();
+      } else if (ad == "koridor_genislik") {
+        yeni.koridor_genislik = p.as_double();
+      } else if (ad == "kor_kontrol") {
+        yeni.kor_kontrol = p.as_bool();
+      } else if (ad == "zemin_z") {
+        yeni.zemin_z = p.as_double();
+      } else if (ad == "zemin_tolerans") {
+        yeni.zemin_tolerans = p.as_double();
+      } else if (ad == "kor_min_nokta") {
+        yeni.kor_min_nokta = static_cast<int>(p.as_int());
       }
     }
 
@@ -365,6 +452,7 @@ private:
     // adaylar_ üye değişken: her turda yeniden bellek ayırmamak için tekrar kullanılıyor
     adaylar_.clear();
     std::vector<uint8_t> tutulan_veri;
+    int zemin_sayisi = 0;   // alanda zemin bandındaki noktalar (kör kontrolü)
 
     sensor_msgs::PointCloud2ConstIterator<float> it_x(*msg, "x");
     sensor_msgs::PointCloud2ConstIterator<float> it_y(*msg, "y");
@@ -381,18 +469,17 @@ private:
       if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z)) {
         continue;
       }
-      // 2) Yükseklik testi (en ucuz test, en başta)
+      // 2) Alan testi (yelpaze ya da koridor) + mesafe
+      double r = 0.0;
+      if (!alandaMi(x, y, a, s, ust_sinir, min_kare, max_kare, r)) {
+        continue;
+      }
+      // 3) Kör kontrolü için zemin noktalarını say (yükseklik filtresinden önce)
+      if (a.kor_kontrol && std::abs(z - a.zemin_z) <= a.zemin_tolerans) {
+        ++zemin_sayisi;
+      }
+      // 4) Yükseklik testi (zemin ve tavan dışarıda kalsın)
       if (!yukseklikUygunMu(z, a)) {
-        continue;
-      }
-      // 3) Mesafe testi: karekök almadan kareleri karşılaştır
-      const double r_kare = x * x + y * y;
-      if (r_kare <= min_kare || r_kare >= max_kare) {
-        continue;
-      }
-      // 4) Açı testi (sadece buraya kadar gelen noktalar için karekök alıyoruz)
-      const double r = std::sqrt(r_kare);
-      if (!sektorIcindeMi(x, y, r, s)) {
         continue;
       }
 
@@ -425,6 +512,26 @@ private:
 
     const uint8_t durum = durumBelirle(engel_var, engel_mesafesi, a, onceki_durum_);
 
+    // --- Kör kontrolü: KOR_TUR tur üst üste aynı sonuç çıkınca karar değişir ---
+    if (!a.kor_kontrol) {
+      kor_ = false;
+      kor_sayac_ = 0;
+    } else if ((zemin_sayisi < a.kor_min_nokta) != kor_) {
+      if (++kor_sayac_ >= KOR_TUR) {
+        kor_ = !kor_;
+        kor_sayac_ = 0;
+        if (kor_) {
+          RCLCPP_ERROR(get_logger(), ">>> LiDAR KOR: alanda zemin gorulmuyor (%d nokta < %d). "
+            "On kapali / kirli ya da LiDAR yerinden oynamis olabilir.", zemin_sayisi,
+            a.kor_min_nokta);
+        } else {
+          RCLCPP_WARN(get_logger(), ">>> LiDAR yeniden goruyor (zemin %d nokta)", zemin_sayisi);
+        }
+      }
+    } else {
+      kor_sayac_ = 0;
+    }
+
     // --- Terminale yaz ---
     if (durum != onceki_durum_) {
       RCLCPP_WARN(get_logger(), ">>> DURUM DEGISTI: %s -> %s",
@@ -433,11 +540,11 @@ private:
     }
     if (a.canli_izleme) {
       if (engel_var) {
-        RCLCPP_INFO(get_logger(), "[%-7s] engel: %5.2f m | aci %+6.1f | yukseklik %+5.2f m | %5d nokta",
-          durumAdi(durum), engel_mesafesi, engel_aci, engel.z, tutulan_sayi);
+        RCLCPP_INFO(get_logger(), "[%-7s] engel: %5.2f m | aci %+6.1f | yukseklik %+5.2f m | %5d nokta%s",
+          durumAdi(durum), engel_mesafesi, engel_aci, engel.z, tutulan_sayi, kor_ ? " | KOR" : "");
       } else {
-        RCLCPP_INFO(get_logger(), "[%-7s] engel yok      | %5d nokta",
-          durumAdi(durum), tutulan_sayi);
+        RCLCPP_INFO(get_logger(), "[%-7s] engel yok      | %5d nokta%s",
+          durumAdi(durum), tutulan_sayi, kor_ ? " | KOR" : "");
       }
     }
 
@@ -445,6 +552,8 @@ private:
     EngelDurumu durum_msg;
     durum_msg.header = msg->header;
     durum_msg.durum = durum;
+    durum_msg.kor = kor_;
+    durum_msg.zemin_nokta_sayisi = static_cast<uint32_t>(zemin_sayisi);
     durum_msg.engel_var = engel_var;
     // Engel yoksa +inf: "mesafe < esik" gibi bir karşılaştırma yanlışlıkla doğru çıkmasın
     durum_msg.mesafe = engel_var ? static_cast<float>(engel_mesafesi) :
@@ -507,10 +616,19 @@ private:
     return p;
   }
 
-  // Sektör boyunca r yarıçaplı yayın noktaları (yaklaşık 2 derecede bir)
+  // Alanın r mesafesindeki sınırı, sağdan sola: yelpazede yay (yaklaşık 2 derecede bir),
+  // koridorda bakış yönüne dik bir doğru parçası
   static std::vector<geometry_msgs::msg::Point> yay(double r, const Ayarlar & a)
   {
     std::vector<geometry_msgs::msg::Point> noktalar;
+    if (a.koridor_genislik > 0.0) {
+      const double c = std::cos(a.merkez_aci * DERECE_RADYAN);
+      const double s = std::sin(a.merkez_aci * DERECE_RADYAN);
+      for (const double yanal : {-a.koridor_genislik / 2.0, a.koridor_genislik / 2.0}) {
+        noktalar.push_back(nokta(r * c - yanal * s, r * s + yanal * c));
+      }
+      return noktalar;
+    }
     const int parca = std::max(4, static_cast<int>(std::ceil(a.gorus_genisligi / 2.0)));
     const double baslangic = a.merkez_aci - a.gorus_genisligi / 2.0;
     for (int i = 0; i <= parca; ++i) {
@@ -540,7 +658,7 @@ private:
     using visualization_msgs::msg::Marker;
     const double mesafe = engel ? engel->r : -1.0;
     visualization_msgs::msg::MarkerArray dizi;
-    const bool tam_daire = a.gorus_genisligi >= 360.0;
+    const bool tam_daire = a.gorus_genisligi >= 360.0 && a.koridor_genislik <= 0.0;
 
     const auto ic_yay = yay(a.min_mesafe, a);        // yok sayılan yakın bölgenin sınırı
     const auto dikkat_yay = yay(a.dikkat_mesafesi, a);
@@ -609,6 +727,9 @@ private:
     } else {
       yazi.text = durumAdi(durum);
     }
+    if (kor_) {
+      yazi.text += " | LIDAR KOR";
+    }
     dizi.markers.push_back(yazi);
 
     // 6) Kararı veren nokta: büyük bir top + oraya uzanan çizgi.
@@ -639,6 +760,8 @@ private:
   // ---------------------------------------------------------------------------
   Ayarlar ayarlar_;
   uint8_t onceki_durum_ = DURUM_YOK;
+  bool kor_ = false;        // kör kontrolünün son kararı
+  int kor_sayac_ = 0;       // karar kaç turdur tersini söylüyor
   std::vector<EngelNoktasi> adaylar_;
 
   // Kapanışta ekranı temizlemek için (ekraniTemizle)
