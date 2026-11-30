@@ -31,7 +31,8 @@ ile kaydı oynat.
 ## Ne zaman durur (`ROTA_DUR`, fren)
 - Rota bitti: LiDAR (haritadaki ok) son noktaya 1 m kalınca (`bitis_mesafesi`). Kalıcıdır; yeniden sürmek
   için sistemi kapatıp başlatın.
-- Konum yok ya da KAYIP: üst üste 5 taramada harita oturmadı.
+- Konum yok ya da KAYIP: üst üste 5 taramada harita oturmadı ya da sonuç mantıksız
+  (`maks_sicrama`, `maks_donus`, `maks_dikey`, `maks_egim`).
 - Araç rotadan 5 m'den fazla saptı.
 - Başlarken araç rotaya 5 m'den uzak.
 - Engel kuralları da aynen geçerli: `lidar_surus` DUR / VERI_YOK.
@@ -40,9 +41,8 @@ ile kaydı oynat.
 - **Ölçülmedi, tahmin:** `config/rota_params.yaml` içindeki dingil mesafesi ve LiDAR–arka dingil
   mesafesi (1.6 m) ile `lidar_surus`'taki `rota_birim_derece` (2.3 Teensy birimi/derece).
   Virajda iç ya da dış tarafa kaçıyorsa bunları düzeltin.
-- **Uzun düz koridor:** Duvarları düz, ileri-geri yönde ayırt edici yapı olmayan bölümlerde
-  konum ileri-geri ±2 m salınabilir. 2026-11-28 kaydında x≈27–36 m arası. Kaydın ucunda,
-  x≈40 m'den sonra konum kaybolabiliyor. Düz rotada direksiyonu az etkiler. Virajlı rotada
-  etkisini sahada görmek gerekir.
+- **Konum:** 28 Kasım kaydında (harita da aynı kayıttan) `ndt_cozunurluk` 2.0 ile hata %95'inde ileri-geri
+  0.13 m, yana 0.09 m, yön 0.4°; KAYIP yok. 1.0 iken konum kayboluyor, ±3 m ve 17° sapıyordu. Başka günün
+  kaydıyla ve araçta denenmedi.
 - Sadece ileri: eski Teensy protokolü bilgisayardan geri vites almıyor.
 - Engel algılamanın yelpazesi dümdüz ileri bakar, virajda rotanın gittiği yönü değil.

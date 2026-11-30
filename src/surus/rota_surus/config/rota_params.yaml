@@ -6,10 +6,16 @@ lokalizasyon:
     harita_voksel: 0.3        # m: harita bu sıklıkta seyreltilir (NDT hedefi)
     tarama_voksel: 0.4        # m: her LiDAR taraması bu sıklıkta seyreltilir
     maks_mesafe: 40.0         # m: bundan uzak noktalar kullanılmaz
-    ndt_cozunurluk: 1.0       # m: NDT ızgara boyu
+    ndt_cozunurluk: 2.0       # m: NDT ızgara boyu
     ndt_maks_tur: 30
     uygunluk_siniri: 0.5      # m^2: oturmanın ortalama kare uzaklığı bundan büyükse "zayıf"
     kayip_sayisi: 5           # üst üste bu kadar zayıf turda KAYIP (araç durur)
+    # Mantık denetimi: bir taramada (0.1 s) tahminden bundan fazla ayrılan sonuç zayıf tur sayılır.
+    # Gerçek sürüşte görülen en büyük (28 Kasım kaydı, GLIM): 0.03 m, 0.5 derece, 0.03 m, 6 derece
+    maks_sicrama: 0.3         # m: yatay
+    maks_donus: 3.0           # derece: yön
+    maks_dikey: 0.2           # m: yükseklik, bir önceki konuma göre
+    maks_egim: 10.0           # derece: aracın yatması / kalkması (rampa bundan dikse büyüt)
     arama_konum: 1.5          # m: başlangıçta verilen konumun ± bu kadar çevresi aranır
     arama_aci: 30.0           # derece: başlangıçta verilen yönün ± bu kadar çevresi aranır
     # Aracın kendi gövdesi (LiDAR çerçevesi, x ileri): buluttan kesilir (GLIM ayarıyla aynı)
