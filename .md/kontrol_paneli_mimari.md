@@ -18,11 +18,12 @@ scripts/panel/
     saglik.py     başlatma adımları (Adim, AdimTakip)
     onay.py       ortak onay penceresi (onay_iste)
     depolar.py    kayıt / harita / rota dosyaları
-    harita.py     harita.pcd okuma (arka planda, YukleyiciIs)
+    harita.py     harita.pcd okuma, zemini bulma, yüksekliğe göre ayırma (arka planda, YukleyiciIs)
   gorunum/    tema ve ortak arayüz parçaları
     tema.py         açık tema, renkler (RENK, renkli)
     bilesenler.py   Kart, etiket, dugme, parca, KararSeridi, AdimListesi, DegerTablosu
-    on_tuvali.py    aracın önü, ölçekli: koridor, DUR / DİKKAT, en yakın engel (Sürüş ve Ayarlar ortak)
+    on_tuvali.py    aracın önü, ölçekli 3B görünüş: koridor, DUR / DİKKAT, en yakın engel (Sürüş ve Ayarlar ortak)
+    arac_modeli.py  aracın 3B modeli (on_tuvali çizer)
     direksiyon_gostergesi.py  canlı direksiyon: düz, hesaplanan, Teensy'ye giden (Sürüş)
     simge/          ZBEÜ OVAT logosu (logo.png), onay kutusu tiki, açılır liste oku (svg)
     harita_tuvali.py  üstten harita + rota çizimi / düzenleme (Rota Planlayıcı ve Sürüş ortak)

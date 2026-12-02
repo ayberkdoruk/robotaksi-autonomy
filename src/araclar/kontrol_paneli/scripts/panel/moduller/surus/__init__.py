@@ -601,8 +601,8 @@ class SurusModulu(Modul):
         c = self.s.calisan_ayar if calisiyor and self.s.calisan_ayar else {
             "durma_boslugu": o.get("durma_boslugu", 2.0), "dikkat_boslugu": o.get("dikkat_boslugu", 4.0),
             "koridor": 2.0 * (max(o["lidar_sol_kenar"], o["lidar_sag_kenar"]) + o.get("yan_pay", 0.35))}
-        self.on.alan_ayarla(Alan(o["lidar_on_tampon"], o["lidar_arka_tampon"], o["lidar_sol_kenar"],
-                                 o["lidar_sag_kenar"], c["durma_boslugu"], c["dikkat_boslugu"], c["koridor"]))
+        self.on.alan_ayarla(Alan(o["lidar_on_tampon"], o["lidar_sol_kenar"], o["lidar_sag_kenar"],
+                                 c["durma_boslugu"], c["dikkat_boslugu"], c["koridor"], o["lidar_yukseklik"]))
         if not calisiyor:
             self.on.engel_ayarla(None)
         elif engel is None:

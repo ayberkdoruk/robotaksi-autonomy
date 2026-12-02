@@ -153,9 +153,9 @@ class AyarlarModulu(Modul):
         self.hesap.setText(f"Çizimdeki mesafeler ön tampondan. LiDAR'dan: DUR {dur:.2f} m, DİKKAT {dikkat:.2f} m, "
                            f"koridor uzunluğu {max(8.0, dikkat + 1.0):.1f} m (ön tampon LiDAR'dan {on:.2f} m önde)")
         if "lidar_on_tampon" in self.o:
-            self.on.alan_ayarla(Alan(on, self.o.get("lidar_arka_tampon", 0.0), self.o.get("lidar_sol_kenar", 0.0),
-                                     self.o.get("lidar_sag_kenar", 0.0), yeni["durma_boslugu"],
-                                     yeni["dikkat_boslugu"], yeni[KORIDOR]))
+            self.on.alan_ayarla(Alan(on, self.o.get("lidar_sol_kenar", 0.0), self.o.get("lidar_sag_kenar", 0.0),
+                                     yeni["durma_boslugu"], yeni["dikkat_boslugu"], yeni[KORIDOR],
+                                     self.o.get("lidar_yukseklik", 0.0)))
         for a in AYARLAR:
             self.kutular[a.anahtar].setToolTip(f"{alt_sinir(a, self.o, yeni):g} – {a.ust:g} {a.birim}. {a.etki}")
         self._dugmeler()

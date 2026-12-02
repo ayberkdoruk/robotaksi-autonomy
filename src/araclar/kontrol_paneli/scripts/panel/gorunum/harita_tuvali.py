@@ -1,7 +1,7 @@
 """
 Haritayı üstten çizen tuval (Rota Planlayıcı ve Otonom Sürüş ortak kullanır).
 
-  engeller koyu, zemin soluk, kayıttaki sürüşün izi gri kesikli, rota mavi (1. nokta yeşil,
+  noktalar zeminden yüksekliğe göre renkli (KATMANLAR; beyaz = LiDAR orayı hiç görmedi), kayıttaki sürüşün izi gri kesikli, rota mavi (1. nokta yeşil,
   son nokta kırmızı), aracın yeri dolu mavi ok, gösterilen başlangıç yeri sarı boş ok.
 
 duzenlenebilir=True (Rota Planlayıcı):
@@ -19,8 +19,9 @@ from python_qt_binding.QtWidgets import QSizePolicy, QWidget
 
 from . import tema
 
-ZEMIN_RENK = (226, 230, 235)
-ENGEL_RENK = (70, 80, 92)
+# HaritaVerisi alanı → (renk, nokta boyu (m), açıklama). Sırayla çizilir: engel en üstte.
+KATMANLAR = {"yuksek": ((168, 190, 216), 0.1, "3 m'den yüksek"), "zemin": ((206, 212, 219), 0.2, "Zemin"),
+             "alcak": ((186, 142, 92), 0.1, "0.3–0.7 m"), "engel": ((52, 60, 70), 0.1, "0.7–3 m")}
 YAKIN_PX = 10
 
 
@@ -34,7 +35,7 @@ class HaritaTuvali(QWidget):
         self.setMinimumSize(300, 220)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.setMouseTracking(True)
-        self.engel = self.zemin = self.iz = np.zeros((0, 2))
+        self.katmanlar, self.iz = {}, np.zeros((0, 2))
         self.noktalar = []
         self.arac = None
         self.baslangic = None
@@ -47,13 +48,13 @@ class HaritaTuvali(QWidget):
 
     # ---------------- veri ----------------
     def harita_ayarla(self, veri):
-        self.engel, self.zemin, self.iz = veri.engel, veri.zemin, veri.iz
+        self.katmanlar, self.iz = {ad: getattr(veri, ad) for ad in KATMANLAR}, veri.iz
         self.mesaj = ""
         self._onbellek = None
         self.sigdir()
 
     def harita_temizle(self, mesaj):
-        self.engel = self.zemin = self.iz = np.zeros((0, 2))
+        self.katmanlar, self.iz = {}, np.zeros((0, 2))
         self.mesaj = mesaj
         self._onbellek = None
         self.update()
@@ -72,7 +73,7 @@ class HaritaTuvali(QWidget):
         self.update()
 
     def sigdir(self):
-        tum = [a for a in (self.engel, self.zemin, self.iz) if len(a)]
+        tum = [a for a in (*self.katmanlar.values(), self.iz) if len(a)]
         if not tum:
             return
         p = np.vstack(tum)
@@ -86,7 +87,7 @@ class HaritaTuvali(QWidget):
     def kucuk_resim(self, w, h):
         """Onay penceresi için ön izleme (görünmeyen ayrı bir tuvalde çizilir; ekrandaki değişmez)."""
         t = HaritaTuvali()
-        t.engel, t.zemin, t.iz, t.mesaj = self.engel, self.zemin, self.iz, self.mesaj
+        t.katmanlar, t.iz, t.mesaj = self.katmanlar, self.iz, self.mesaj
         t.noktalar, t.arac, t.ipucu_goster = [list(p) for p in self.noktalar], self.arac, False
         t.resize(w, h)
         t.sigdir()
@@ -120,16 +121,18 @@ class HaritaTuvali(QWidget):
     # ---------------- çizim ----------------
     def _arka_plan(self):
         w, h = max(1, self.width()), max(1, self.height())
-        anahtar = (w, h, round(self.olcek, 4), round(self.merkez[0], 3), round(self.merkez[1], 3), len(self.engel))
+        anahtar = (w, h, round(self.olcek, 4), round(self.merkez[0], 3), round(self.merkez[1], 3))
         if self._onbellek is not None and self._onbellek_anahtar == anahtar:
             return self._onbellek
         tampon = np.full((h, w, 4), 255, dtype=np.uint8)
-        for nokta, renk, kalin in ((self.zemin, ZEMIN_RENK, False), (self.engel, ENGEL_RENK, self.olcek > 6)):
+        for ad, nokta in self.katmanlar.items():
             if not len(nokta):
                 continue
+            renk, boy, _ = KATMANLAR[ad]
+            kenar = max(1, min(6, math.ceil(boy * self.olcek)))
             sx = (w / 2 + (nokta[:, 0] - self.merkez[0]) * self.olcek).astype(np.int64)
             sy = (h / 2 - (nokta[:, 1] - self.merkez[1]) * self.olcek).astype(np.int64)
-            for dx, dy in ((0, 0), (1, 0), (0, 1), (1, 1)) if kalin else ((0, 0),):
+            for dx, dy in np.ndindex(kenar, kenar):
                 ic = (sx + dx >= 0) & (sx + dx < w) & (sy + dy >= 0) & (sy + dy < h)
                 tampon[sy[ic] + dy, sx[ic] + dx] = (renk[2], renk[1], renk[0], 255)
         resim = QImage(tampon.data, w, h, 4 * w, QImage.Format_RGB32).copy()
@@ -167,6 +170,7 @@ class HaritaTuvali(QWidget):
         p.drawLine(QPointF(x0, y0), QPointF(x0 + metre * self.olcek, y0))
         p.drawText(QPointF(x0, y0 - 6), f"{metre} m")
         if self.ipucu_goster:
+            self._aciklama_ciz(p)
             ipucu = ("Başlangıç yeri: tıkla = yer, sürükle = baktığı yön" if self._konum_modu else
                      "Sol tık: nokta ekle · Sürükle: taşı · Sağ tık: sil · Tekerlek: yakınlaştır · "
                      "Sağ tuşla sürükle: kaydır" if self.duzenlenebilir else
@@ -183,6 +187,27 @@ class HaritaTuvali(QWidget):
             p.setPen(tema.renk("soluk"))
             p.drawText(k.adjusted(8, 0, -8, 0), Qt.AlignCenter, o.elidedText(ipucu, Qt.ElideRight, int(en) - 16))
         p.end()
+
+    def _aciklama_ciz(self, p):
+        """Sağ altta renklerin anlamı."""
+        f = p.font()
+        f.setPointSizeF(10.0)
+        p.setFont(f)
+        o = p.fontMetrics()
+        satir = o.height() + 2
+        adlar = [(renk, yazi) for renk, _, yazi in KATMANLAR.values()] + [((255, 255, 255), "Görülmedi")]
+        en = max(o.horizontalAdvance(yazi) for _, yazi in adlar) + 38
+        k = QRectF(self.width() - en - 8, self.height() - satir * len(adlar) - 16, en, satir * len(adlar) + 8)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(255, 255, 255, 225))
+        p.drawRoundedRect(k, 5, 5)
+        for i, (renk, yazi) in enumerate(adlar):
+            y = k.top() + 4 + i * satir
+            p.setPen(QPen(tema.renk("cizgi_koyu"), 1))
+            p.setBrush(QColor(*renk))
+            p.drawRect(QRectF(k.left() + 8, y + satir / 2 - 6, 12, 12))
+            p.setPen(tema.renk("soluk"))
+            p.drawText(QRectF(k.left() + 28, y, en - 32, satir), Qt.AlignLeft | Qt.AlignVCenter, yazi)
 
     def _rota_ciz(self, p):
         if not self.noktalar:

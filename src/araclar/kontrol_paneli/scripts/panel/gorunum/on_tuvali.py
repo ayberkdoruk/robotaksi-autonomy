@@ -1,19 +1,21 @@
 """
-Aracın önü, kuşbakışı ve ölçekli: araç, yol koridoru, DUR ve DİKKAT bölgeleri, en yakın engel.
+Aracın önü, ölçekli 3B görünüş (sağ önden, yukarıdan): araç, yol koridoru, DUR ve DİKKAT bölgeleri, en yakın engel.
 Otonom Sürüş (rotasız mod) ve Araç Ayarları ortak kullanır.
 
-Koordinat: LiDAR (0, 0); x ileri = ekranda sağa, y sol = ekranda yukarı (metre).
+Koordinat: LiDAR (0, 0); x ileri = ekranda sağa, y sol = ekranda yukarı, z yerden (metre).
+Eğik izdüşüm: x ekranda birebir ölçekli kalır (mesafeler okunabilir), y kısalır ve yana yatar.
 Mesafe yazıları ÖN TAMPONDAN ölçülür (Araç Ayarları'ndaki gibi).
 """
 
 from dataclasses import dataclass
 
 from python_qt_binding.QtCore import QPointF, QRectF, Qt
-from python_qt_binding.QtGui import QColor, QFont, QPainter, QPen
+from python_qt_binding.QtGui import QColor, QFont, QPainter, QPen, QPolygonF
 from python_qt_binding.QtWidgets import QSizePolicy, QWidget
 
-from . import tema
+from . import arac_modeli, tema
 
+EGIK_Y, YATIK_Y, EGIK_Z = 0.52, 0.26, 0.84        # y yukarı, y sağa, z yukarı (ekranda, 1 metre başına)
 DUR_RENK, DIKKAT_RENK = QColor("#f3b4b2"), QColor("#fbe3a3")
 
 
@@ -21,12 +23,12 @@ DUR_RENK, DIKKAT_RENK = QColor("#f3b4b2"), QColor("#fbe3a3")
 class Alan:
     """Çizilecek ölçüler (metre)."""
     on: float           # LiDAR → ön tampon
-    arka: float         # LiDAR → arka tampon
     sol: float
     sag: float
     durma: float        # ön tampondan DUR
     dikkat: float       # ön tampondan DİKKAT
     koridor: float      # toplam genişlik
+    lidar_z: float      # yerden LiDAR'ın merkezine
 
 
 class OnTuvali(QWidget):
@@ -66,44 +68,53 @@ class OnTuvali(QWidget):
         uzunluk = a.on + max(dikkat + 1.6, 7.4)
         yari = a.koridor / 2
         pay_alt = 64                                          # ölçü çizgileri
-        x_min, x_max = -a.arka - 0.5, uzunluk
-        olcek = min((self.width() - 24) / (x_max - x_min), (self.height() - pay_alt - 40) / max(a.koridor + 0.6, 2.4))
+        x_min, x_max = a.on - arac_modeli.BOY - 0.3 - YATIK_Y * yari, uzunluk + YATIK_Y * yari
+        y_ust = max(EGIK_Y * yari, EGIK_Z * arac_modeli.YUKSEKLIK) + 0.1                   # ekranda, yol ekseninden
+        y_alt = EGIK_Y * max(yari, a.sag) + 0.1
+        olcek = min((self.width() - 24) / (x_max - x_min), (self.height() - pay_alt - 40) / (y_ust + y_alt))
         kaydir = (self.width() - olcek * (x_max - x_min)) / 2
-        orta = (self.height() - pay_alt) / 2 + 8
+        orta = 32 + (self.height() - pay_alt - 40 - olcek * (y_ust + y_alt)) / 2 + olcek * y_ust
 
-        def nokta(x, y):
-            return QPointF(kaydir + (x - x_min) * olcek, orta - y * olcek)
+        def nokta(x, y, z=0.0):
+            return QPointF(kaydir + (x - x_min + YATIK_Y * y) * olcek, orta - (EGIK_Y * y + EGIK_Z * z) * olcek)
 
-        def kutu(x0, x1, y0, y1):
-            return QRectF(nokta(x0, y1), nokta(x1, y0))
+        def zemin(x0, x1):
+            return QPolygonF([nokta(x0, -yari), nokta(x1, -yari), nokta(x1, yari), nokta(x0, yari)])
+
+        def ust_kenar(x0, x1):                                # bölge yazısının yeri: uzak kenarın hemen altı
+            return QRectF(nokta(x0, yari), nokta(x1, -yari)).adjusted(8, 4, -8, -4)
 
         # koridor ve bölgeler
-        bitis = x_max
+        bitis = uzunluk
         p.setPen(Qt.NoPen)
-        p.fillRect(kutu(a.on, bitis, -yari, yari), QColor("#ffffff"))
-        p.fillRect(kutu(a.on + a.durma, a.on + dikkat, -yari, yari), DIKKAT_RENK)
-        p.fillRect(kutu(a.on, a.on + a.durma, -yari, yari), DUR_RENK)
+        p.setBrush(QColor("#ffffff"))
+        p.drawPolygon(zemin(a.on, bitis))
+        p.setBrush(DIKKAT_RENK)
+        p.drawPolygon(zemin(a.on + a.durma, a.on + dikkat))
+        p.setBrush(DUR_RENK)
+        p.drawPolygon(zemin(a.on, a.on + a.durma))
         p.setPen(QPen(tema.renk("cizgi_koyu"), 2, Qt.DashLine))
         for y in (-yari, yari):
             p.drawLine(nokta(a.on, y), nokta(bitis, y))
         p.setFont(kalin)
         if olcek * a.durma > 60:
             p.setPen(QColor("#8f1413"))
-            p.drawText(kutu(a.on, a.on + a.durma, -yari, yari).adjusted(8, 4, -8, -4), Qt.AlignLeft | Qt.AlignTop, "DUR")
+            p.drawText(ust_kenar(a.on, a.on + a.durma), Qt.AlignLeft | Qt.AlignTop | Qt.TextDontClip, "DUR")
         if olcek * (dikkat - a.durma) > 80:
             p.setPen(QColor("#6b4300"))
-            p.drawText(kutu(a.on + a.durma, a.on + dikkat, -yari, yari).adjusted(8, 4, -8, -4),
-                       Qt.AlignLeft | Qt.AlignTop, "DİKKAT")
+            p.drawText(ust_kenar(a.on + a.durma, a.on + dikkat), Qt.AlignLeft | Qt.AlignTop | Qt.TextDontClip,
+                       "DİKKAT")
 
-        self._arac(p, a, nokta, kutu, olcek)
+        arac_modeli.ciz(p, lambda x, y, z: nokta(x + a.on, y, z), a.sag, a.sol, (-a.on, a.lidar_z))
 
         # ölçüler: ön tampondan mesafeler (altta), koridor genişliği (sağda)
         p.setFont(kucuk)
-        taban = nokta(0, -max(yari, a.sol, a.sag)).y()
-        self._olcu(p, nokta(a.on, 0).x(), nokta(a.on + a.durma, 0).x(), taban + 14, f"{a.durma:.2f} m", "hata")
-        self._olcu(p, nokta(a.on, 0).x(), nokta(a.on + dikkat, 0).x(), taban + 38, f"{dikkat:.2f} m", "uyari")
+        yakin = -max(yari, a.sag)
+        taban = nokta(0, yakin).y()
+        self._olcu(p, nokta(a.on, yakin).x(), nokta(a.on + a.durma, yakin).x(), taban + 14, f"{a.durma:.2f} m", "hata")
+        self._olcu(p, nokta(a.on, yakin).x(), nokta(a.on + dikkat, yakin).x(), taban + 38, f"{dikkat:.2f} m", "uyari")
         p.setPen(tema.renk("soluk"))
-        sag = kutu(bitis - 150 / olcek, bitis, -yari, yari).adjusted(0, 4, -8, -4)
+        sag = QRectF(nokta(bitis, 0).x() - 160, nokta(bitis, 0).y() - 14, 150, 28)
         p.drawText(sag, Qt.AlignRight | Qt.AlignVCenter, f"koridor {a.koridor:.2f} m")
 
         if self.engel is not None:
@@ -129,21 +140,6 @@ class OnTuvali(QWidget):
             p.setPen(tema.renk("soluk"))
             p.drawText(QRectF(12, 6, self.width() - 24, 24), Qt.AlignLeft | Qt.AlignVCenter, self.mesaj)
         p.end()
-
-    def _arac(self, p, a, nokta, kutu, olcek):
-        """Golf aracı boyutunda gövde (ölçüler dosyadan), tekerler ve LiDAR'ın yeri."""
-        boy = a.on + a.arka
-        p.setPen(Qt.NoPen)
-        p.setBrush(QColor("#5b6772"))
-        for x in (a.on - boy * 0.2, -a.arka + boy * 0.2):
-            for y in (a.sol, -a.sag):
-                p.drawRoundedRect(kutu(x - boy * 0.1, x + boy * 0.1, y - 0.09, y + 0.09), 3, 3)
-        p.setBrush(tema.renk("asfalt"))
-        p.drawRoundedRect(kutu(-a.arka, a.on, -a.sag, a.sol), 0.18 * olcek, 0.18 * olcek)
-        p.setBrush(QColor("#8fa3b3"))
-        p.drawRoundedRect(kutu(a.on - boy * 0.30, a.on - boy * 0.18, -a.sag * 0.78, a.sol * 0.78), 3, 3)
-        p.setBrush(QColor("#ffffff"))
-        p.drawEllipse(nokta(0, 0), 4.5, 4.5)
 
     @staticmethod
     def _olcu(p, x0, x1, y, yazi, renk):

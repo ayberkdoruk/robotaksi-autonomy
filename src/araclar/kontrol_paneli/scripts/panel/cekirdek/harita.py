@@ -18,8 +18,11 @@ from python_qt_binding.QtCore import QThread, Signal
 
 @dataclass
 class HaritaVerisi:
-    engel: np.ndarray                 # (N, 2) duvar, direk, araç... (zeminden 0.7–3 m yukarıdaki noktalar)
-    zemin: np.ndarray                 # (M, 2)
+    """Noktalar (N, 2), zeminden yüksekliğe göre ayrılmış (zeminin altındakiler yansımadır, atılır)."""
+    zemin: np.ndarray                 # -0.3 .. 0.3 m
+    alcak: np.ndarray                 # 0.3 .. 0.7 m
+    engel: np.ndarray                 # 0.7 .. 3 m: duvar, direk, araç, insan...
+    yuksek: np.ndarray                # 3 m'den yukarı: ağaç, duvar üstü
     iz: np.ndarray                    # (K, 2)
     bilgi: dict = field(default_factory=dict)
 
@@ -38,21 +41,32 @@ def _seyrelt(q, boy):
     return q[ilk]
 
 
+def _zemin(p, boy=2.0, yari=3):
+    """Her noktanın altındaki zeminin z'si. 2 m'lik hücrede zemin, en alçak güçlü yatay katmandır (0.2 m
+    kalınlıkta, en dolu katmanın en az %70'i). En alçak nokta alınmaz: zeminin altında yansıma noktaları
+    var. Sonra çevredeki 7 x 7 hücrenin ortancası (yanlış çıkan tek hücre kare kare leke yapmasın)."""
+    ij = np.floor(p[:, :2] / boy).astype(np.int64)
+    ij -= ij.min(axis=0)
+    nx, ny = ij.max(axis=0) + 1
+    k = np.floor(p[:, 2] / 0.1).astype(np.int64)
+    k0 = k.min()
+    hucre, ters = np.unique(ij[:, 0] * ny + ij[:, 1], return_inverse=True)
+    sayim = np.zeros((len(hucre), k.max() - k0 + 2), dtype=np.int32)
+    np.add.at(sayim, (ters, k - k0), 1)
+    katman = sayim[:, :-1] + sayim[:, 1:]
+    z = ((katman >= 0.7 * katman.max(axis=1, keepdims=True)).argmax(axis=1) + 1 + k0) * 0.1
+    izgara = np.full((nx + 2 * yari, ny + 2 * yari), np.nan)
+    i, j = hucre // ny, hucre % ny
+    izgara[i + yari, j + yari] = z
+    pencere = np.lib.stride_tricks.sliding_window_view(izgara, (2 * yari + 1, 2 * yari + 1))
+    return np.nanmedian(pencere[i, j].reshape(len(hucre), -1), axis=1)[ters]
+
+
 def yukle(klasor):
-    """Engel: bulunduğu 2 m'lik hücrenin zemininden 0.7 .. 3 m yukarıdaki noktalar. Hücre zemini,
-    hücredeki noktaların alttan %5'i (zeminin altına düşen birkaç hatalı nokta aşağı çekmesin)."""
     p = pcd_oku(os.path.join(klasor, "harita.pcd"))
-    hucre = np.floor(p[:, :2] / 2.0).astype(np.int64)
-    anahtar = hucre[:, 0] * 1_000_003 + hucre[:, 1]
-    sira = np.lexsort((p[:, 2], anahtar))
-    a = anahtar[sira]
-    sinir = np.r_[0, np.nonzero(np.diff(a))[0] + 1]
-    adet = np.diff(np.r_[sinir, len(a)])
-    zemin_z = p[sira, 2][sinir + (adet * 0.05).astype(np.int64)]
-    yer = np.empty(len(p), dtype=np.float32)
-    yer[sira] = np.repeat(zemin_z, adet)
-    yukseklik = p[:, 2] - yer
-    engel = (yukseklik > 0.7) & (yukseklik < 3.0)
+    h = p[:, 2] - _zemin(p)
+    zemin, alcak = (h >= -0.3) & (h < 0.3), (h >= 0.3) & (h < 0.7)
+    engel, yuksek = (h >= 0.7) & (h < 3.0), h >= 3.0
     iz_yolu = os.path.join(klasor, "iz.txt")
     iz = np.loadtxt(iz_yolu, ndmin=2)[:, :2] if os.path.exists(iz_yolu) else np.zeros((0, 2))
     bilgi = {}
@@ -61,7 +75,8 @@ def yukle(klasor):
             bilgi = yaml.safe_load(f) or {}
     except (OSError, yaml.YAMLError):
         pass
-    return HaritaVerisi(_seyrelt(p[engel, :2], 0.1), _seyrelt(p[~engel, :2], 0.2), iz, bilgi)
+    return HaritaVerisi(_seyrelt(p[zemin, :2], 0.2), _seyrelt(p[alcak, :2], 0.1), _seyrelt(p[engel, :2], 0.1),
+                        _seyrelt(p[yuksek, :2], 0.1), iz, bilgi)
 
 
 class YukleyiciIs(QThread):
