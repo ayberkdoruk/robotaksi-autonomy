@@ -14,3 +14,4 @@ Kurallar:
 | Paket | Yöntem |
 |---|---|
 | [`lidar_surus`](lidar_surus/README.md) | Düz git, yelpazede engel ya da yol koridorunda nesne (yaya) görünce dur |
+| [`rota_surus`](rota_surus/README.md) | Hazır haritada konum bulma (NDT) ve rota takibi (pure pursuit); gaz / fren kararı yine `lidar_surus`'ta |

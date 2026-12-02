@@ -1,6 +1,6 @@
 # MIMARI: sistem nasıl çalışır, ne neye bağlı
 
-Bu dosya, projeyi ilk kez gören birinin (ya da yeni bir yapay zeka oturumunun) kodu taramadan
+Bu dosya, projeyi ilk kez gören birinin kodu taramadan
 çalışabilmesi içindir. Son güncelleme: 2026-11-30. Mimari değişince burayı da güncelleyin.
 Çelişki olursa **kod ve config dosyaları doğrudur**; buradaki sayılar o günün değerleridir.
 
@@ -140,7 +140,7 @@ CI sadece derler; ROS testi yok.
 - Algılama araca komut vermez. Yeni sürüş yöntemi = `src/surus/` altında yeni paket.
 - `ortak/`, `surucular/`, `arac/` herkesi etkiler; `rslidar_sdk` elle değiştirilmez, yama `surucular/yamalar/` içindedir.
 - Her değişiklik `.md/en_son_ne_yapildi.md`'ye yazılır (en yeni üstte, son 20 kayıt). Yeni belge `.md/` klasörüne konur, README'ler yerinde kalır.
-- Commit'lere yapay zeka imzası eklenmez. `docs/superpowers/` ve `graphify-out/` git'e girmez.
+- `graphify-out/` git'e girmez.
 
 ## 10. Durum ve bilinen eksikler (2026-11-30)
 
@@ -156,5 +156,5 @@ CI sadece derler; ROS testi yok.
 
 ## 11. Kod haritası (graphify)
 
-`/graphify` ile istendiğinde çalışır. Kod haritasını yenilemek (yerel, token harcamaz): `graphify update src`, çıktı `src/graphify-out/`.
+İsteğe bağlıdır. Kod haritasını yenilemek (yerel): `graphify update src`, çıktı `src/graphify-out/`.
 Topic bağlantıları AST'de görünmez; onlar için 2. bölüme bakın.

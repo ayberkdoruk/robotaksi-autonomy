@@ -1,4 +1,4 @@
-# kontrol_paneli — Robotaksi Kontrol Merkezi (yeni)
+# kontrol_paneli — Robotaksi Kontrol Merkezi (güncel arayüz)
 
 Aracın sistemlerini tek pencereden, terminal açmadan yönetmek için. Dört sekme:
 
@@ -8,6 +8,20 @@ Aracın sistemlerini tek pencereden, terminal açmadan yönetmek için. Dört se
 | **SLAM Kayıt** | ZED + LiDAR ya da sadece LiDAR ile ham kayıt (araç kumandayla sürülür). Kayıt bitince diske düzgün yazıldığı doğrulanır |
 | **Rota Planlayıcı** | Kayıtların haritaları, haritada rota çizme / kaydetme / silme. Haritası olmayan kayıt için "Haritayı çıkar" (masada, GLIM) |
 | **Araç Ayarları** | Durma / dikkat mesafesi, yol koridoru, yeniden kalkış süresi. Kaydet ve çalışan sisteme uygula ayrı |
+
+<p align="center">
+  <img src="../../../docs/images/panel_otonom_surus.png" alt="Otonom Sürüş sekmesi: aracın 3B modeli, DUR / DİKKAT bölgeleri" width="100%">
+</p>
+
+Otonom Sürüş'te aracın önü, aracın 3B modeliyle (`gorunum/arac_modeli.py`) ve ön tampondan ölçekli DUR / DİKKAT
+bölgeleriyle çizilir.
+
+<p align="center">
+  <img src="../../../docs/images/panel_rota_planlayici.png" alt="Rota Planlayıcı: yüksekliğe göre renkli harita" width="100%">
+</p>
+
+Rota Planlayıcı'da harita noktaları yüksekliğe göre renklenir (zemin, 0.3–0.7 m, 0.7–3 m, 3 m üstü; beyaz = veri yok).
+Zemin, en alçak güçlü katmandan hesaplanır (`cekirdek/harita.py`).
 
 Eski `kontrol_merkezi` ile aynı anda açmayın (ikisi de aynı LiDAR'ı yönetir). Kayıt, harita ve rota
 dosyaları ortaktır.

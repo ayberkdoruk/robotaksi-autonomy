@@ -2,7 +2,6 @@
 
 Araçta **sadece ham veri kaydedilir**: LiDAR noktaları + ZED 2 IMU. Harita sonra masada,
 kayıttan GLIM ile çıkarılır. Araç başında harita yok, ayar yok, debug yok.
-Tasarım: [docs/superpowers/specs/2026-11-28-slam-kayit-design.md](../../../docs/superpowers/specs/2026-11-28-slam-kayit-design.md)
 
 ## Araç başında
 

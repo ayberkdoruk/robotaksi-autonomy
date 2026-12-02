@@ -8,13 +8,13 @@ LiDAR ─► lokalizasyon_node ─/lokalizasyon/poz─► rota_takip ─/rota/ko
           (NDT, harita.pcd)                     (pure pursuit)            (gaz/fren/engel)
 ```
 
-## Kullanım (Kontrol Merkezi > Rota)
-1. Harita seç. "hazırlanmamış" yazıyorsa **Haritayı hazırla**'ya bas (~1 dk). Bu adım
+## Kullanım (`kontrol_paneli`: Rota Planlayıcı, Otonom Sürüş)
+1. Harita seç. "hazırlanmamış" yazıyorsa **Haritayı çıkar**'a bas (Rota Planlayıcı; kayıttan GLIM, masada). Bu adım
    `harita_hazirla` ile `harita.pcd` dosyasını üretir.
 2. Haritaya sol tıkla nokta ekle. Sırayla ve sadece ileri; yeşil başlangıç, kırmızı bitiş.
    Rotanın başı aracın yanında olsun: araç rotaya 5 m'den uzaksa kalkmaz.
 3. Rotaya bir ad ver, **Kaydet**. Kayıtlar `<harita>/rotalar/<ad>.yaml` olarak saklanır.
-4. Araç kaydın başladığı yerde değilse **Aracın yerini göster**: aracın durduğu yere tıkla,
+4. Araç kaydın başladığı yerde değilse **Başlangıç yerini göster**: aracın durduğu yere tıkla,
    baktığı yöne sürükle.
 5. **Sistemi başlat**. Aşamaları bekle: konum bulundu, frende, SWA OTONOM. Sonra
    **Sürüşü başlat**. Rota bitince araç kendiliğinden frene geçer.

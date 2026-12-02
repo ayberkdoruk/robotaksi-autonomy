@@ -1,5 +1,8 @@
 # 🖥️ kontrol_merkezi — Robotaksi Kontrol Merkezi
 
+> **Not:** Bu **eski** arayüzdür. Güncel arayüz [`kontrol_paneli`](../kontrol_paneli/README.md)'dir
+> (Otonom Sürüş, SLAM Kayıt, Rota Planlayıcı, Araç Ayarları). İkisi aynı anda açılmaz.
+
 Araca oturan kişinin terminal açmadan LiDAR sürücüsünü, engel algılamayı, kayıt almayı ve oynatmayı
 tek pencereden yönetmesi için. Türkçe ayar paneli ve kayıt/oynatma betikleri de bu pakette.
 

@@ -32,6 +32,7 @@ Her 50 ms'de bir, ilk tutan kazanır:
 | `BEKLIYOR` | `surus_aktif: false` (açılış) | fren |
 | `SURE_DOLDU` | `azami_surus_suresi` doldu | fren |
 | `VERI_YOK` | `/engel/durum`, `/nesne/liste`, (`zed_kullan` ise) `/zed_alan/durum` ya da (yön tutma açıksa) yön verisi 0.5 sn'dir gelmiyor, **ya da LiDAR kör** (`/engel/durum` `kor`: önde zemin görülmüyor) | fren |
+| `ROTA_DUR` | rota modunda: rota bitti, konum kayıp, rotadan saptı (`rota_takip`, bkz. [`rota_surus`](../rota_surus/README.md)) | fren |
 | `DUR` | engel_node **DUR** (yelpazede `dur_mesafesi`'nden yakın) ya da yol koridorunda `nesne_dur_mesafesi`'nden yakın / `carpisma_suresi_dur`'dan kısa sürede çarpacak nesne | fren |
 | `ZED_DUR` | LiDAR boşken ZED alanında yeni yaya / araç: `zed_bekleme` sn | fren |
 | `KALKIS_BEKLE` | son DUR / VERI_YOK'tan (ya da aktif edildiğinden) beri `kalkis_bekleme` geçmedi | fren |
@@ -53,7 +54,7 @@ ros2 launch lidar_surus lidar_surus.launch.py                  # araçta: LiDAR 
 ros2 launch lidar_surus lidar_surus.launch.py kuru:=true       # Teensy'ye yazmadan (masada)
 ros2 launch lidar_surus lidar_surus.launch.py zed:=false       # sadece LiDAR
 ros2 launch lidar_surus lidar_surus.launch.py rviz:=false      # ekransız
-ros2 launch lidar_surus lidar_surus.launch.py algilama:=false  # algılama Kontrol Merkezi'nden açıksa
+ros2 launch lidar_surus lidar_surus.launch.py algilama:=false  # algılama başka yerden (panel) açıksa
 ros2 launch lidar_surus lidar_surus.launch.py surucu:=false    # kayıt oynatırken (LiDAR ve ZED sürücüsü açılmaz)
 ```
 

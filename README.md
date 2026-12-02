@@ -1,13 +1,13 @@
 <div align="center">
 
-<img src="src/araclar/kontrol_merkezi/resource/kontrol_merkezi.svg" alt="Robotaksi" width="84">
+<img src="src/araclar/kontrol_paneli/scripts/panel/gorunum/simge/logo.png" alt="Robotaksi" width="84">
 
 # Robotaksi Autonomy
 
-**Robotaksi otonom araç yarışması için ROS 2 yazılım yığını**
+**ZBEÜ OVAT robotaksi aracı için ROS 2 yazılım yığını**
 
-LiDAR ile gerçek zamanlı engel ve hareketli nesne algılama · terminalsiz Kontrol Merkezi ·
-yarışan sürüş yöntemleri için katmanlı çalışma alanı
+LiDAR ile engel ve nesne algılama · rotasız ve rota ile sürüş · SLAM kaydı ve masada harita çıkarma ·
+terminalsiz Kontrol Merkezi
 
 [![Build](https://github.com/ayberkdoruk/robotaksi-autonomy/actions/workflows/build.yml/badge.svg)](https://github.com/ayberkdoruk/robotaksi-autonomy/actions/workflows/build.yml)
 ![ROS 2 Jazzy](https://img.shields.io/badge/ROS%202-Jazzy-22314E?logo=ros&logoColor=white)
@@ -19,10 +19,9 @@ yarışan sürüş yöntemleri için katmanlı çalışma alanı
 
 <br>
 
-<img src="docs/images/rviz_nesneler.png" alt="RViz: LiDAR ile nesne kutuları, mesafeler, yelpaze ve karar" width="100%">
+<img src="docs/images/panel_otonom_surus.png" alt="Kontrol Merkezi, Otonom Sürüş sekmesi" width="100%">
 
-<sub>Gerçek LiDAR kaydı üzerinde algılama katmanı (RViz): uyarı yelpazesi, DİKKAT kararı, takip edilen
-nesne kutuları, etiketler ve mesafeler.</sub>
+<sub>Kontrol Merkezi, Otonom Sürüş sekmesi: sürüş hazırlığı, aracın önündeki DUR / DİKKAT bölgeleri ve direksiyon göstergesi.</sub>
 
 </div>
 
@@ -30,50 +29,49 @@ nesne kutuları, etiketler ve mesafeler.</sub>
 
 ## ✨ Öne çıkanlar
 
-- **Gerçek zamanlı engel kararı** — RoboSense Helios 32 bulutundan, ayarlanabilir bir yelpaze içinde
-  10 Hz'te **DUR / DİKKAT / GÜVENLİ** kararı, en yakın engelin mesafesi ve konumu (`engel_node`).
-- **Hareketli nesne algılama** — RANSAC zemin ayırma, mesafeye uyarlanan kümeleme, yönlü 3B kutular ve
-  Kalman tabanlı takip. Bir noktanın yeri az önce **boş görülmüş mü** (görünürlük testi) diye bakarak
-  yayaları duvar ve park etmiş araçlardan ayırır; aracın önündeki **yol koridorundaki** her şeyi gösterir
-  (`nesne_node`).
-- **Odometrisiz araç hareketi** — araçta tekerlek sayacı / IMU olmadan, ardışık LiDAR taramalarını 2B ICP
-  ile üst üste oturtarak aracın hareketini bulur; takip yere göre, çarpışma süresi araca göre hesaplanır.
-- **Kontrol Merkezi** — araca oturan kişinin terminal açmadan sürücüyü, algılamayı, kayıt almayı ve
-  kayıt oynatmayı tek pencereden yönettiği Qt arayüzü; çalışırken değişen tüm ayarlar canlı.
-- **Gerçek veriyle geliştirme** — her şey sahada alınan kayıtlarla (rosbag2 / MCAP) masada tekrar
-  oynatılıp ayarlanabilir: duraklat, tur tur ilerlet, hızlandır.
-- **Ekip için tasarlandı** — ortak zemin (sürücüler, mesajlar, algılama) ile her ekip üyesinin kendi
-  sürüş yöntemi ayrı paketlerde; yöntemler aynı kayıt üzerinde yarıştırılabilir.
+- **İki sürüş modu** — *Rotasız:* düz gider, engelde durur, yol boşalınca kalkar. *Rota ile:* hazır haritada
+  konumunu bulur (NDT), çizilmiş rotayı izler (pure pursuit), engelde durur. İkisinde de gaz / fren kararını
+  `lidar_surus` verir. Engelin etrafından dolanma, geri gitme ve ara hız yoktur (gaz ya açık ya kapalı).
+- **LiDAR ile algılama** — RoboSense Helios 32 bulutundan 10 Hz'te DUR / DİKKAT / GÜVENLİ kararı (`engel_node`);
+  zemin ayırma, kümeleme, yönlü kutular ve takip ile hareketli nesne ve yol koridoru nesneleri (`nesne_node`).
+- **ZED 2 ile alan algılama** (isteğe bağlı) — seçili alanda yaya / araç görünce durur (`zed_alan_node`).
+- **SLAM kaydı ve harita** — araçta yalnız ham kayıt (LiDAR + ZED IMU); harita masada GLIM ile çıkarılır.
+- **Kontrol Merkezi** (`kontrol_paneli`) — dört sekmeli arayüz: sistemi başlat, sürüşü yönet, kayıt al, harita
+  üzerinde rota çiz, araç ayarlarını değiştir.
+- **Gerçek veriyle geliştirme** — her şey sahada alınan kayıtlarla (rosbag2 / MCAP) masada tekrar oynatılıp
+  denenir. Sahte ya da sentetik sensör verisiyle test yapılmaz.
+- **Ekip için tasarlandı** — ortak zemin (sürücüler, mesajlar, algılama) ile her ekip üyesinin kendi sürüş
+  yöntemi ayrı paketlerde.
+
+> Araçta enkoder, GPS ve teker açısı sensörü **yok**. Konum yalnız LiDAR'dan (harita eşleme) bulunur.
 
 ---
 
-## 🖼️ Ekran görüntüleri
+## 🖼️ Arayüz: Kontrol Merkezi
 
-<table>
-  <tr>
-    <td width="50%"><img src="docs/images/kontrol_merkezi.png" alt="Kontrol Merkezi ana ekranı"></td>
-    <td width="50%"><img src="docs/images/ayar_paneli.png" alt="Ayar paneli: canlı karar, yukarıdan bakış ve ayarlar"></td>
-  </tr>
-  <tr>
-    <td align="center"><sub><b>Kontrol Merkezi</b> — LiDAR bağlantısı, disk, ayar profili ve kayıtlar tek bakışta;
-    dört bölüm, gereken programları arkada kendisi açar.</sub></td>
-    <td align="center"><sub><b>Ayar paneli</b> — canlı karar, yukarıdan bakış çizimi ve her ayar için
-    açıklamalı kaydırma çubukları.</sub></td>
-  </tr>
-</table>
+Dört sekme ([`kontrol_paneli`](src/araclar/kontrol_paneli/README.md)):
 
-<table>
-  <tr>
-    <td><img src="docs/images/panel_guvenli.png" alt="GÜVENLİ"></td>
-    <td><img src="docs/images/panel_dikkat.png" alt="DİKKAT"></td>
-    <td><img src="docs/images/panel_dur.png" alt="DUR"></td>
-  </tr>
-  <tr>
-    <td align="center"><sub>GÜVENLİ</sub></td>
-    <td align="center"><sub>DİKKAT</sub></td>
-    <td align="center"><sub>DUR</sub></td>
-  </tr>
-</table>
+| Sekme | Ne yapılır |
+|---|---|
+| **Otonom Sürüş** | Rotasız ya da rota ile sürüş. Bileşen seçimi (ZED, RViz), sistemi başlat / kapat, başlatma adımlarını izle, sürüşü başlat, **Frene al** (onaysız). Karar şeridinde kararın ve direksiyonun sebebi |
+| **SLAM Kayıt** | ZED + LiDAR ya da yalnız LiDAR ile ham kayıt (araç kumandayla sürülür). Kayıt bitince diske düzgün yazıldığı doğrulanır |
+| **Rota Planlayıcı** | Kayıtların haritaları, haritada rota çizme / kaydetme / silme. Haritası olmayan kayıt için **Haritayı çıkar** (masada, GLIM, ekran kartı) |
+| **Araç Ayarları** | Durma / dikkat mesafesi, yol koridoru, yeniden kalkış süresi. Kaydet ve çalışan sisteme uygula ayrı |
+
+<div align="center">
+<img src="docs/images/panel_rota_planlayici.png" alt="Rota Planlayıcı sekmesi" width="100%">
+
+<sub><b>Rota Planlayıcı</b> — SLAM kayıtları ve haritaları; sağda yüksekliğe göre renkli kuşbakışı nokta bulutu
+haritası. Tıklayarak rota noktası eklenir.</sub>
+</div>
+
+Bayat veri gösterilmez, kritik işlemler onay ister, **Frene al** istemez.
+Eski arayüz [`kontrol_merkezi`](src/araclar/kontrol_merkezi/README.md) (ayar paneliyle) depoda duruyor; yenisiyle
+aynı anda açılmaz, ikisi de aynı LiDAR'ı yönetir. RViz'de LiDAR nesne kutuları:
+
+<div align="center">
+<img src="docs/images/rviz_nesneler.png" alt="RViz: LiDAR ile nesne kutuları, mesafeler, yelpaze ve karar" width="90%">
+</div>
 
 ---
 
@@ -81,36 +79,68 @@ nesne kutuları, etiketler ve mesafeler.</sub>
 
 ```mermaid
 flowchart LR
-    L[RoboSense Helios 32] -->|Ethernet / UDP| S[rslidar_sdk]
+    L[RoboSense Helios 32] -->|Ethernet| S[rslidar_sdk]
     S -->|/rslidar_points| E[engel_node]
     S -->|/rslidar_points| N[nesne_node]
-    E -->|/engel/durum| D[Sürüş yöntemleri<br/>src/surus/*]
+    S -->|/rslidar_points| LK[lokalizasyon_node<br/>rota modu]
+    Z[ZED 2] --> ZA[zed_alan_node]
+    LK -->|/lokalizasyon/poz| R[rota_takip]
+    R -->|/rota/komut| D[lidar_surus]
+    E -->|/engel/durum| D
     N -->|/nesne/liste<br/>/nesne/odometri| D
-    D -->|/arac/komut| A[serial_comm_node<br/>arac_haberlesme]
-    G[gamepad_node] -->|/gamepad/state| A
-    A -->|USB seri, 50 Hz| T[Teensy]
-    K[Kontrol Merkezi] -.->|başlatır, ayarlar| E
-    K -.->|başlatır, ayarlar| N
-    K -.->|kayıt al / oynat| S
+    ZA -->|/zed_alan/durum| D
+    D -->|/arac/komut| A[eski_seri_node<br/>arac_haberlesme]
+    A -->|USB seri| T[Teensy]
+    D -->|/lidar_surus/durum| K[Kontrol Merkezi]
+    K -.->|başlatır, ayarlar| D
 ```
 
-Algılama düğümleri araca komut vermez; sonuçlarını topic olarak yayınlar. Ne yapılacağına sürüş
-yöntemi karar verir. Algoritmalar ROS'tan bağımsız C++ modüllerindedir
-([`src/nesne/`](src/algilama/lidar_algilama/src/nesne/)); ROS tarafı ince bir katmandır.
+RC kumandanın **SWA** anahtarı MANUEL / OTONOM seçimini yapar; seçimi bilgisayar değil Teensy yapar.
+Algılama düğümleri araca komut vermez, sonuçlarını topic olarak yayınlar. Teensy'ye yazan tek düğüm seri
+düğümdür; sürüş yöntemleri yalnız `/arac/komut` yazar. Algoritmalar ROS'tan bağımsız C++ modüllerindedir
+([`src/nesne/`](src/algilama/lidar_algilama/src/nesne/)).
+
+### Karar sırası (`lidar_surus`, 20 Hz, ilk tutan kural)
+
+`BEKLIYOR` (`surus_aktif` false, açılışta hep böyle) → `SURE_DOLDU` → `VERI_YOK` (veri 0.5 sn bayat ya da LiDAR kör) →
+`ROTA_DUR` → `DUR` → `ZED_DUR` → `KALKIS_BEKLE` → `DIKKAT` → `GIDIYOR`. Son ikisi hariç hepsi **fren**.
+
+- LiDAR kör = fren. ZED kör = ZED yok sayılır. ZED verisi hiç gelmiyorsa (`zed:=true` iken) = fren.
+- `DIKKAT` varsayılanda yavaşlatmaz, yalnız bildirir.
+- `ROTA_DUR`: rota bitti (LiDAR son noktaya 1 m kalınca, kalıcı), konum kayıp, rotadan 5 m saptı, başlangıçta rotaya 5 m'den uzak.
+- Şu an ön tampondan DUR 3.0 m, DİKKAT 5.0 m, koridor 1.95 m, yol boşalınca kalkış beklemesi 2 sn
+  ([`arac_olculeri.yaml`](src/ortak/robotaksi_baslat/config/arac_olculeri.yaml)).
+
+### Araç ve Teensy güvenliği
+
+- Araçtaki firmware **eski, tek byte'lıktır** (`seri:=eski` varsayılan): 201 gaz, 202 fren, 25–165 direksiyon,
+  204 vites ters çevir. Otonoma her girişte vites geriye sıfırlanır; düğüm bir kez 204 gönderip ileri alır.
+- Otonom için iki şart: kumandada **SWA = OTONOM** ve `surus_aktif: true`.
+- Sürüş yöntemi 0.3 sn komut göndermezse seri düğüm fren yapar.
+- **Firmware'de zaman aşımı yok:** USB koparsa son komut sürer. Acil durumda kumandada **SWA → MANUEL**.
+- Aynı Teensy portunu kullanan başka bir sistemle aynı anda açılmaz.
 
 ---
 
 ## 📊 Durum
 
+Dürüst tablo: "masada" gerçek LiDAR kaydıyla, Teensy'ye yazmadan (kuru) denendi demektir.
+
 | Bileşen | Durum |
 |---|---|
-| `engel_node` — yelpaze tabanlı DUR / DİKKAT / GÜVENLİ | ✅ Gerçek LiDAR ve kayıtlarla çalışıyor |
-| `nesne_node` — zemin, kümeleme, kutu, etiket, takip | ✅ Gerçek kayıtlarla çalışıyor |
-| `nesne_node` — LiDAR odometri + hareketli nesne + yol koridoru | 🟡 Sabit LiDAR kayıtlarında doğrulandı; araç hareketliyken doğrulama sürüyor |
-| Kontrol Merkezi ve ayar paneli | 🟡 Çalışıyor; sahada uçtan uca deneme sürüyor |
-| `arac_haberlesme` — Teensy ile araç komut katmanı | 🟡 Derleniyor, masada (kuru) açılıyor; araçta deneme sürüyor |
-| `lidar_surus` — düz git, engel / yaya görünce dur | 🟡 Araçta deneme sürüyor |
-| LiDAR + kamera füzyonu | ⏳ Planlandı |
+| `engel_node`, `nesne_node` — engel kararı, nesne algılama ve takip | ✅ Gerçek LiDAR ve kayıtlarla çalışıyor |
+| Rotasız sürüş ve arayüz | 🟡 Masada gerçek kayıtla denendi (kuru). Yeni arayüz araçta **denenmedi** |
+| Rota modu (NDT konum + rota takibi) | 🟡 Önceki arayüz sürümüyle masada denendi; yeni yerleşimle denenmedi, araçta denenmedi |
+| Lokalizasyon | 🟡 28 Kasım kaydında KAYIP yok, en çok 0.24 m / 0.5° sapma (harita aynı kayıttan); başka gün ve araçta denenmedi |
+| SLAM kaydı, "Haritayı çıkar", kayıt silme | 🟡 Arayüzden uçtan uca denenmedi |
+| Teensy entegrasyonu (`arac_haberlesme`) | 🟡 Masada (kuru) çalışıyor; araçta denenmedi |
+| ZED 2 alan algılama | 🟡 Araçta denenmedi |
+| Virajda engel algılama | ⚠️ Koridor düz ileri bakar, rotanın döndüğü yönü görmez |
+| LiDAR + ZED füzyonu | ⏳ Askıda |
+
+Ölçülmemiş değerler: `rota_birim_derece`, dingil mesafesi, LiDAR ön / arka tampon mesafeleri, LiDAR takılış
+açısı (0 varsayılıyor). Ayrıntı: [`.md/MIMARI.md`](.md/MIMARI.md), son değişiklikler:
+[`.md/en_son_ne_yapildi.md`](.md/en_son_ne_yapildi.md).
 
 ---
 
@@ -122,6 +152,7 @@ yöntemi karar verir. Algoritmalar ROS'tan bağımsız C++ modüllerindedir
 - [Kurulum](#-kurulum)
 - [LiDAR bağlantısı](#-lidar-bağlantısı)
 - [Hızlı başlangıç](#-hızlı-başlangıç)
+- [Harita ve rota akışı](#-harita-ve-rota-akışı)
 - [Kendi sürüş yönteminizi ekleme](#-kendi-sürüş-yönteminizi-ekleme)
 - [Yapı](#️-yapı)
 - [Geliştirici](#-geliştirici)
@@ -131,7 +162,7 @@ yöntemi karar verir. Algoritmalar ROS'tan bağımsız C++ modüllerindedir
 
 ## 💡 Fikir: ortak zemin + yarışan sürüş yöntemleri
 
-Ekipte herkes kendi sürüş yöntemini geliştirir — biri LiDAR ile, biri hiç LiDAR kullanmadan GPS ile
+Ekipte herkes kendi sürüş yöntemini geliştirir — biri LiDAR ile, biri kamerayla
 sürer — ve en iyisi yarışmada kullanılır. Bu yüzden çalışma alanı ikiye ayrılır:
 
 - **Ortak zemin** — herkesin kullandığı, kimsenin kendine göre değiştirmediği parçalar: sensör
@@ -147,17 +178,26 @@ sürer — ve en iyisi yarışmada kullanılır. Bu yüzden çalışma alanı ik
 `src/` altındaki klasörler katmanlardır (colcon paketleri alt klasörlerde de bulur). Her klasörde o
 katmana ne konacağını anlatan kısa bir README var.
 
-| Katman | Ne konur | Paketler |
-|---|---|---|
-| [`ortak/`](src/ortak/) | Herkesin kullandığı mesajlar ve ortam | [`robotaksi_msgs`](src/ortak/robotaksi_msgs/) (ortak mesajlar), [`robotaksi_baslat`](src/ortak/robotaksi_baslat/) (ortak ROS ortamı, Fast DDS ayarı) |
-| [`surucular/`](src/surucular/) | Sensör sürücüleri | `rslidar_sdk`, `rslidar_msg` (dış depo) + [`yamalar/`](src/surucular/yamalar/) |
-| [`arac/`](src/arac/) | Araca komut katmanı (Teensy ile haberleşme) | [`arac_haberlesme`](src/arac/arac_haberlesme/README.md) — `serial_comm_node` (Teensy'ye yazan tek düğüm), `gamepad_node` |
-| [`algilama/`](src/algilama/) | Sensör verisinden çevreyi anlama | [`lidar_algilama`](src/algilama/lidar_algilama/README.md) — LiDAR ile engel durumu ve nesne algılama |
-| [`surus/`](src/surus/) | Sürüş yöntemleri (her yöntem ayrı paket) | [`lidar_surus`](src/surus/lidar_surus/README.md) — düz git, engel / yaya görünce dur |
-| [`araclar/`](src/araclar/) | Geliştirme araçları | [`kontrol_merkezi`](src/araclar/kontrol_merkezi/README.md) — tek pencereli arayüz, ayar paneli, kayıt/oynat |
+| Paket | Ne yapar |
+|---|---|
+| [`ortak/robotaksi_msgs`](src/ortak/robotaksi_msgs/) | Ortak mesajlar |
+| [`ortak/robotaksi_baslat`](src/ortak/robotaksi_baslat/) | ROS ortamı, Fast DDS ayarı, `arac_olculeri.yaml`, `lidar_surucu.yaml`, `lidar_yon_ayari` |
+| [`surucular/`](src/surucular/) | `rslidar_sdk`, `rslidar_msg` (dış depo, git'te yok) + [`yamalar/`](src/surucular/yamalar/) |
+| [`algilama/lidar_algilama`](src/algilama/lidar_algilama/README.md) | `engel_node` (DUR / DİKKAT / GÜVENLİ), `nesne_node` (nesneler, odometri) |
+| [`algilama/zed_algilama`](src/algilama/zed_algilama/README.md) | `zed_alan_node`: seçili alanda yaya / araç; kör kamera tespiti |
+| [`arac/arac_haberlesme`](src/arac/arac_haberlesme/README.md) | `eski_seri_node` (varsayılan, tek byte firmware), `serial_comm_node` (5 byte firmware), `gamepad_node` |
+| [`surus/lidar_surus`](src/surus/lidar_surus/README.md) | Karar düğümü (gaz / fren) ve ana launch |
+| [`surus/rota_surus`](src/surus/rota_surus/README.md) | `lokalizasyon_node` (NDT), `rota_takip` (pure pursuit), `harita_hazirla` |
+| [`araclar/slam_kayit`](src/araclar/slam_kayit/README.md) | Ham SLAM kaydı, GLIM ayarları |
+| [`araclar/kontrol_paneli`](src/araclar/kontrol_paneli/README.md) | **Güncel arayüz** (Python, PyQt5), 4 sekme |
+| [`araclar/kontrol_merkezi`](src/araclar/kontrol_merkezi/README.md) | Eski arayüz + ayar paneli; yenisiyle aynı anda açılmaz |
 
-Bağımlılık yönü tek taraflıdır: `kontrol_merkezi → lidar_algilama → robotaksi_msgs`. Algılama
-paketleri arayüzleri bilmez.
+Launch zinciri: `rota_surus.launch` → `lidar_surus.launch` → rslidar_sdk + `lidar_algilama.launch` + ZED +
+`arac.launch` + RViz. ZED wrapper ayrı çalışma alanında (`~/ros2_ws`) kurulur; ortamı robotaksi_ws'ten
+**önce** yüklenir.
+
+`ortak/`, `surucular/`, `arac/` herkesi etkiler; `rslidar_sdk` elle değiştirilmez, yama `surucular/yamalar/`
+içindedir.
 
 ---
 
@@ -277,37 +317,56 @@ Saniyede ~10 mesaj görüyorsanız bağlantı tamamdır.
 
 ## 🚀 Hızlı başlangıç
 
-Terminal açmadan her şey için **Robotaksi Kontrol Merkezi**:
+Terminal açmadan her şey için **Kontrol Merkezi**:
 
 ```bash
-ros2 run kontrol_merkezi kontrol_merkezi
+ros2 run kontrol_paneli kontrol_paneli
 ```
 
-Programda **Ayarlar → Masaüstü kısayolunu oluştur** ile masaüstüne simge koyabilirsiniz.
-Ayrıntılar: [`kontrol_merkezi`](src/araclar/kontrol_merkezi/README.md).
+Araçta sürüş sırası: **Otonom Sürüş** → Rotasız ya da Rota ile → bileşenler → **Sistemi başlat** → adımlar ✓
+olunca kumandada **SWA → OTONOM** → **Sürüşü başlat**. Acil durumda kumandada **SWA → MANUEL**.
+Ayrıntılar: [`kontrol_paneli`](src/araclar/kontrol_paneli/README.md), araç başında kullanım:
+[`.md/nasil_calisir.md`](.md/nasil_calisir.md).
 
-LiDAR sistemi tek komutla (sürücü + RViz + algılama + ayar paneli):
+Terminalden aracı LiDAR ile sürmek (sürücü + algılama + Teensy + `lidar_surus`; araç açılışta frende):
 
 ```bash
-ros2 launch kontrol_merkezi lidar_sistem.launch.py
+ros2 launch lidar_surus lidar_surus.launch.py kumanda:=false zed:=false
+ros2 param set /lidar_surus surus_aktif true    # kalk  (false: fren)
 ```
 
-Sadece algılama düğümleri: [`lidar_algilama`](src/algilama/lidar_algilama/README.md).
+`kumanda:=false` bu araçta her zaman yazılır; ZED takılı değilse `zed:=false` da yazılır (yoksa araç
+`/zed_alan/durum` gelmediği için kalkmaz).
 
-Aracı LiDAR ile sürmek (sürücü + algılama + Teensy + kumanda + `lidar_surus`; araç açılışta frende):
+Masada, gerçek kayıtla, Teensy'ye yazmadan:
 
 ```bash
-ros2 launch lidar_surus lidar_surus.launch.py
-ros2 param set /lidar_surus surus_aktif true    # kalk  (false: dur)
+ros2 run kontrol_paneli kontrol_paneli --kuru --kayittan
+ros2 bag play ~/robotaksi_kayitlar/<kayıt> --topics /rslidar_points --start-offset 8.5   # başka terminalde
 ```
 
-Ayrıntılar: [`lidar_surus`](src/surus/lidar_surus/README.md), [`arac_haberlesme`](src/arac/arac_haberlesme/README.md).
+Ortam: `ROS_DOMAIN_ID=42`, `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`, Fast DDS 16 MB profili (yukarıdaki kurulum
+adımı). Ayrıntılar: [`lidar_surus`](src/surus/lidar_surus/README.md),
+[`arac_haberlesme`](src/arac/arac_haberlesme/README.md), [`rota_surus`](src/surus/rota_surus/README.md).
+
+---
+
+## 🗺️ Harita ve rota akışı
+
+1. **SLAM Kayıt** — araç kumandayla sürülür, ham kayıt alınır (`~/robotaksi_kayitlar/`).
+2. **Rota Planlayıcı → Haritayı çıkar** — masada, GLIM ve `harita_hazirla` ile (ekran kartı gerekir).
+   Harita ve rotalar `~/robotaksi_haritalar/` altında durur.
+3. Haritaya tıklayarak rota çiz, ad ver, **Kaydet**.
+4. **Otonom Sürüş → Rota ile** — harita ve rota seçilir. Konum bulunamazsa **Başlangıç yerini göster**:
+   haritada aracın yerine tıkla, baktığı yöne sürükle.
+
+Ayrıntılar: [`slam_kayit`](src/araclar/slam_kayit/README.md), [`rota_surus`](src/surus/rota_surus/README.md).
 
 ---
 
 ## 🧭 Kendi sürüş yönteminizi ekleme
 
-1. `src/surus/` altında yönteminizi anlatan bir adla paket açın (ör. `lidar_surus`, `gps_surus`):
+1. `src/surus/` altında yönteminizi anlatan bir adla paket açın (ör. `lidar_surus`, `kamera_surus`):
 
    ```bash
    cd ~/robotaksi_ws/src/surus
@@ -329,16 +388,18 @@ Sürüş yöntemlerinin okuyabileceği / yazacağı topic'ler. Ayrıntılı alan
 | Topic | Mesaj tipi | Yayınlayan | Açıklama |
 |---|---|---|---|
 | `/rslidar_points` | `sensor_msgs/PointCloud2` | `rslidar_sdk` | Ham LiDAR bulutu, frame `rslidar`, ~10 Hz, SensorData QoS |
-| `/engel/durum` | [`robotaksi_msgs/EngelDurumu`](src/ortak/robotaksi_msgs/msg/EngelDurumu.msg) | `engel_node` | Yelpazedeki en yakın engelin bölgesi (`GUVENLI` / `DIKKAT` / `DUR`), mesafesi ve konumu. **Sürüş komutu değildir**, ne yapılacağına yönteminiz karar verir |
+| `/engel/durum` | [`robotaksi_msgs/EngelDurumu`](src/ortak/robotaksi_msgs/msg/EngelDurumu.msg) | `engel_node` | En yakın engelin bölgesi (`GUVENLI` / `DIKKAT` / `DUR`), mesafesi, `kor`. **Sürüş komutu değildir** |
 | `/nesne/liste` | [`robotaksi_msgs/NesneDizisi`](src/ortak/robotaksi_msgs/msg/NesneDizisi.msg) | `nesne_node` | Hareketli nesneler + yol koridorundaki engeller: kutu, mesafe, etiket, hız, çarpışma süresi |
-| `/nesne/odometri` | `nav_msgs/Odometry` | `nesne_node` | Aracın LiDAR taramalarından bulunan hareketi (konum, hız) |
-| `/nesne/zemin_durumu` | [`robotaksi_msgs/ZeminDurumu`](src/ortak/robotaksi_msgs/msg/ZeminDurumu.msg) | `nesne_node` | Ölçülen zemin düzlemi (yükseklik, eğim) ve ayarlardaki beklenenle uyumlu mu |
-| `/arac/komut` | [`robotaksi_msgs/AracKomutu`](src/ortak/robotaksi_msgs/msg/AracKomutu.msg) | sürüş yöntemi | Araca komut: direksiyon (25–165), gaz, fren, geri. ≥ 10 Hz yayınlanmalı, 0.3 sn gelmezse fren |
-| `/arac/gonderilen` | `robotaksi_msgs/AracKomutu` | `serial_comm_node` | Teensy'ye gerçekten giden paket; `kaynak` = `manuel` / `otonom` / `fren:<sebep>` |
-| `/arac/surus_modu` | `std_msgs/Int32` | `serial_comm_node` | 0 paket yok, 1 manuel, 2 otonom, 3 güvenlik freni |
+| `/nesne/odometri` | `nav_msgs/Odometry` | `nesne_node` | Aracın LiDAR taramalarından bulunan hareketi |
+| `/zed_alan/durum` | `robotaksi_msgs/KameraAlanDurumu` | `zed_alan_node` | ZED alanında yaya / araç var mı |
+| `/lokalizasyon/poz`, `/lokalizasyon/durum` | `PoseStamped` (`harita`), `String` | `lokalizasyon_node` | Haritadaki konum (rota modu). TF `harita → rslidar` |
+| `/rota/komut`, `/rota/durum` | `robotaksi_msgs/RotaKomutu` (sola +), `String` | `rota_takip` | Rota takibinden direksiyon isteği |
+| `/arac/komut` | [`robotaksi_msgs/AracKomutu`](src/ortak/robotaksi_msgs/msg/AracKomutu.msg) | sürüş yöntemi | Araca komut: direksiyon (25–165), gaz, fren. ≥ 10 Hz yayınlanmalı, 0.3 sn gelmezse fren |
+| `/arac/gonderilen` | `robotaksi_msgs/AracKomutu` | seri düğüm | Teensy'ye gerçekten giden komut |
+| `/lidar_surus/durum` | `std_msgs/String` | `lidar_surus` | `AD` ya da `AD: sebep` biçiminde karar |
 
-Konumlar sensörün kendi frame'indedir: **x = ileri, y = sol, z = yukarı**, birim metre; mesajlardaki
-açılar radyandır.
+Eksenler (LiDAR çerçevesi `rslidar`): **x ileri, y sol, z yukarı**, metre; mesajlardaki açılar radyandır.
+Algılama ve `lidar_surus` mesafeleri LiDAR'dan, Araç Ayarları ve arayüzdeki engel mesafesi ön tampondan ölçülür.
 
 ---
 
@@ -351,23 +412,19 @@ robotaksi_ws/
 ├── scripts/
 │   └── dis_depolari_cek.sh          # dış depoları çeker + yamaları uygular (tekrar çalıştırılabilir)
 ├── docs/images/                     # README görselleri
+├── .md/                             # mimari, kullanım ve değişiklik belgeleri
 └── src/
-    ├── ortak/
-    │   ├── robotaksi_msgs/          # ortak mesajlar (EngelDurumu, Nesne, NesneDizisi, ZeminDurumu, AracKomutu)
-    │   └── robotaksi_baslat/        # ros_ortami.sh, Fast DDS ayarı
-    ├── surucular/
-    │   ├── yamalar/                 # dış sürücülere uyguladığımız yamalar
-    │   ├── rslidar_sdk/             # (dış depo, takip edilmez)
-    │   └── rslidar_msg/             # (dış depo, takip edilmez)
-    ├── arac/
-    │   └── arac_haberlesme/         # serial_comm_node (Teensy), gamepad_node
-    ├── algilama/
-    │   └── lidar_algilama/          # engel_node, nesne_node
-    ├── surus/
-    │   └── lidar_surus/             # düz git, engel / yaya görünce dur
-    └── araclar/
-        └── kontrol_merkezi/         # Kontrol Merkezi, ayar paneli, kayıt/oynat
+    ├── ortak/                       # robotaksi_msgs, robotaksi_baslat
+    ├── surucular/                   # rslidar_sdk, rslidar_msg (dış depo), yamalar/
+    ├── arac/                        # arac_haberlesme (Teensy)
+    ├── algilama/                    # lidar_algilama, zed_algilama
+    ├── surus/                       # lidar_surus, rota_surus
+    └── araclar/                     # kontrol_paneli, kontrol_merkezi (eski), slam_kayit
 ```
+
+Belgeler: [`MIMARI.md`](.md/MIMARI.md) (sistem nasıl çalışır), [`nasil_calisir.md`](.md/nasil_calisir.md)
+(araç başında), [`kontrol_paneli_mimari.md`](.md/kontrol_paneli_mimari.md) (arayüzün içi).
+CI yalnız derler; ROS testi yoktur.
 
 ---
 
