@@ -65,9 +65,7 @@ Dört sekme ([`kontrol_paneli`](src/araclar/kontrol_paneli/README.md)):
 haritası. Tıklayarak rota noktası eklenir.</sub>
 </div>
 
-Bayat veri gösterilmez, kritik işlemler onay ister, **Frene al** istemez.
-Eski arayüz [`kontrol_merkezi`](src/araclar/kontrol_merkezi/README.md) (ayar paneliyle) depoda duruyor; yenisiyle
-aynı anda açılmaz, ikisi de aynı LiDAR'ı yönetir. RViz'de LiDAR nesne kutuları:
+Bayat veri gösterilmez, kritik işlemler onay ister, **Frene al** istemez. RViz'de LiDAR nesne kutuları:
 
 <div align="center">
 <img src="docs/images/rviz_nesneler.png" alt="RViz: LiDAR ile nesne kutuları, mesafeler, yelpaze ve karar" width="90%">
@@ -190,7 +188,6 @@ katmana ne konacağını anlatan kısa bir README var.
 | [`surus/rota_surus`](src/surus/rota_surus/README.md) | `lokalizasyon_node` (NDT), `rota_takip` (pure pursuit), `harita_hazirla` |
 | [`araclar/slam_kayit`](src/araclar/slam_kayit/README.md) | Ham SLAM kaydı, GLIM ayarları |
 | [`araclar/kontrol_paneli`](src/araclar/kontrol_paneli/README.md) | **Güncel arayüz** (Python, PyQt5), 4 sekme |
-| [`araclar/kontrol_merkezi`](src/araclar/kontrol_merkezi/README.md) | Eski arayüz + ayar paneli; yenisiyle aynı anda açılmaz |
 
 Launch zinciri: `rota_surus.launch` → `lidar_surus.launch` → rslidar_sdk + `lidar_algilama.launch` + ZED +
 `arac.launch` + RViz. ZED wrapper ayrı çalışma alanında (`~/ros2_ws`) kurulur; ortamı robotaksi_ws'ten
@@ -419,7 +416,7 @@ robotaksi_ws/
     ├── arac/                        # arac_haberlesme (Teensy)
     ├── algilama/                    # lidar_algilama, zed_algilama
     ├── surus/                       # lidar_surus, rota_surus
-    └── araclar/                     # kontrol_paneli, kontrol_merkezi (eski), slam_kayit
+    └── araclar/                     # kontrol_paneli, slam_kayit
 ```
 
 Belgeler: [`MIMARI.md`](.md/MIMARI.md) (sistem nasıl çalışır), [`nasil_calisir.md`](.md/nasil_calisir.md)

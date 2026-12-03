@@ -10,7 +10,7 @@ ZED wrapper + zed_alan_node + araç katmanı (serial_comm_node + gamepad_node) +
   ros2 launch lidar_surus lidar_surus.launch.py surucu:=false    # kayıt (rosbag) oynatırken
                                                                  # (LiDAR ve ZED sürücüsü açılmaz)
   ros2 launch lidar_surus lidar_surus.launch.py algilama:=false  # LiDAR sürücüsü + algılama zaten açık
-                                                                 # (Kontrol Merkezi / lidar_sistem)
+                                                                 # (ör. ayrı bir lidar_algilama.launch)
 
 ZED wrapper (zed_wrapper) ~/ros2_ws'te derlidir. zed:=true için o çalışma alanı da yüklenmeli:
   source ~/ros2_ws/install/setup.bash   (robotaksi_ws'in setup.bash'inden ÖNCE)
@@ -67,7 +67,7 @@ def _kur(context):
     # --- LiDAR sürücüsü + algılama ---
     if _evet(context, 'algilama'):
         if _evet(context, 'surucu'):
-            # kontrol_merkezi/lidar_sistem.launch.py ile aynı: robotaksi_baslat'taki sürücü
+            # robotaksi_baslat'taki sürücü
             # ayarı (LiDAR'ın takılış açısı düzeltmesi dahil, lidar_yon_ayari yazar)
             eylemler.append(Node(
                 namespace='rslidar_sdk',

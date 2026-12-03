@@ -38,6 +38,5 @@ engel_node:
     zemin_tolerans: 0.25     # zemin_z ± bu kadar zemin sayılır (metre); yokuşta artırın
     kor_min_nokta: 30        # alanda bundan az zemin noktası varsa kör (3 tur üst üste)
 
-# NOT: Panelde "uygulanan" son ayarlar ~/.ros/kontrol_merkezi/son_ayarlar.yaml
-# dosyasına otomatik kaydedilir ve açılışta bu dosyanın ÜSTÜNE yüklenir.
-# Bu dosyadaki değerler sadece hiç kayıt yoksa (ilk açılışta) kullanılır.
+# NOT: ~/.ros/kontrol_merkezi/son_ayarlar.yaml varsa (eski ayar panelinden kalan dosya)
+# açılışta bu dosyanın ÜSTÜNE yüklenir; oradaki değerler buradakileri ezer.

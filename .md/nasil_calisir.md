@@ -291,9 +291,10 @@ kalıcı değildir. Kalıcı olsun istiyorsan değeri dosyaya yaz.
 | Bir yana çekiyor | `duz_direksiyon` |
 | Yol boşalınca çok bekliyor / hemen kalkıyor | `kalkis_bekleme` |
 
-Algılama ayarlarının hepsini kaydırıcıyla, canlı görerek değiştirmek için paneli aç:
-`ros2 run kontrol_merkezi ayar_paneli`. Ölçülerden hesaplanan alanlar her açılışta yeniden
-hesaplanır. Panelde beğendiğin bir değeri kalıcı yapmak için yukarıdaki dosyalara yaz.
+Diğer algılama ayarlarını çalışırken denemek için `ros2 param set /engel_node <ad> <değer>`
+(ya da `/nesne_node`). Ölçülerden hesaplanan alanlar her açılışta yeniden hesaplanır. Beğendiğin
+bir değeri kalıcı yapmak için `lidar_algilama/config/*.yaml` dosyalarına yaz; ama
+`~/.ros/kontrol_merkezi/son_ayarlar.yaml` varsa (eski ayar panelinden kalan) oradaki değer önce gelir.
 
 ### 4.4 LiDAR yamuk takıldıysa (bir kez ölçülür)
 

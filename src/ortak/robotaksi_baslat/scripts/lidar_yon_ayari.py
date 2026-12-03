@@ -3,8 +3,8 @@
 
   ros2 run robotaksi_baslat lidar_yon_ayari
 
-LiDAR sürücüsü robotaksi başlatıcılarından biriyle açık olmalı (lidar_surus.launch.py,
-lidar_sistem.launch.py ya da Kontrol Merkezi). İki ölçüm yapar:
+LiDAR sürücüsü robotaksi başlatıcılarından biriyle açık olmalı (lidar_surus.launch.py
+ya da Kontrol Merkezi). İki ölçüm yapar:
   1) Zemin: araç düz zeminde, önü ~10 m boş -> öne / yana eğiklik (pitch / roll)
   2) Hedef: bir kişi / koni aracın ORTA ÇİZGİSİNDE 5-10 m önde -> sağa / sola dönüklük (yaw)
 Bulunan düzeltme sürücünün şu an kullandığı açıların üstüne eklenir. Kaydettikten sonra

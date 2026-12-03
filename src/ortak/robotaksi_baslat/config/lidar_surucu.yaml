@@ -1,5 +1,5 @@
 # LiDAR SÜRÜCÜSÜNÜN (rslidar_sdk) AYARI — robotaksi'nin bütün başlatıcıları bunu kullanır:
-#   lidar_surus.launch.py, kontrol_merkezi/lidar_sistem.launch.py, Kontrol Merkezi arayüzü.
+#   lidar_surus.launch.py, Kontrol Merkezi arayüzü (kontrol_paneli).
 # (src/surucular/rslidar_sdk/config/config.yaml artık kullanılmıyor; o depo git'e girmediği
 #  için LiDAR'ın takılış açısı burada, bizim depomuzda tutulur.)
 #

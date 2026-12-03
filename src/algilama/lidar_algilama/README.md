@@ -15,7 +15,7 @@ Her kutunun üstünde takip numarası, etiket ve mesafe yazar.</sub>
 
 Robotaksi çalışma alanının `algilama/` katmanındaki paket ([çalışma alanı rehberi](../../../README.md)).
 Araca komut vermez; sonuçlarını topic olarak yayınlar, sürüş yöntemleri istediğini okur.
-Arayüz, ayar paneli ve kayıt/oynatma [`kontrol_merkezi`](../../araclar/kontrol_merkezi/README.md) paketindedir.
+Arayüz [`kontrol_paneli`](../../araclar/kontrol_paneli/README.md) paketindedir.
 
 ---
 
@@ -55,34 +55,6 @@ Arayüz, ayar paneli ve kayıt/oynatma [`kontrol_merkezi`](../../araclar/kontrol
 
 ---
 
-## 📸 Ekran görüntüleri
-
-Aynı ayarlarla, engel yaklaştıkça kararın değişimi (DUR sınırı 1.9 m, DİKKAT sınırı 3.0 m):
-
-<table>
-  <tr>
-    <th width="33%">🟢 GÜVENLİ</th>
-    <th width="33%">🟡 DİKKAT</th>
-    <th width="33%">🔴 DUR</th>
-  </tr>
-  <tr>
-    <td><img src="../../../docs/images/panel_guvenli.png" alt="Ayar paneli: GÜVENLİ"></td>
-    <td><img src="../../../docs/images/panel_dikkat.png" alt="Ayar paneli: DİKKAT"></td>
-    <td><img src="../../../docs/images/panel_dur.png" alt="Ayar paneli: DUR"></td>
-  </tr>
-  <tr>
-    <td align="center"><sub>Görüş alanında engel yok</sub></td>
-    <td align="center"><sub>Engel önde, 2.70 m'de</sub></td>
-    <td align="center"><sub>Engel solda 24°, 1.00 m'de</sub></td>
-  </tr>
-</table>
-
-Yukarıdan bakış çiziminde **kırmızı** bölge DUR, **sarı** bölge DİKKAT alanıdır, **mavi kesik çizgi**
-nesne kutulama alanını gösterir. Kararı veren nokta çizimde işaretlenir; üstte hangi açıda, kaç metrede
-ve hangi yükseklikte olduğu yazar.
-
----
-
 ## 🧠 Nasıl çalışır?
 
 ```mermaid
@@ -91,13 +63,11 @@ flowchart LR
     S -->|/rslidar_points<br/>PointCloud2, 10 Hz| E[engel_node]
     S -->|/rslidar_points| N[nesne_node]
 
-    E -->|/engel/durum<br/>EngelDurumu| P[ayar_paneli<br/>kontrol_merkezi]
+    E -->|/engel/durum<br/>EngelDurumu| P[lidar_surus<br/>kontrol_paneli]
     E -->|/engel/gorsel<br/>/engel/filtrelenmis_noktalar| R[RViz]
     N -->|/nesne/gorsel<br/>/nesne/kumeler<br/>/nesne/dinamik_noktalar| R
     N -->|/nesne/liste<br/>NesneDizisi<br/>/nesne/odometri| F[Başka node'lar<br/>ör. kamera füzyonu]
 
-    P -.->|parametre ayarı| E
-    P -.->|kutulama alanı| N
     E -.->|yelpaze ayarları okunur| N
 ```
 
@@ -218,11 +188,11 @@ ros2 launch lidar_algilama lidar_algilama.launch.py
 |---|---|---|
 | `nesne` | `true` | `nesne_node`'u (kutu / mesafe / takip) aç |
 
-Parametreler önce `config/*.yaml`'dan, sonra varsa ayar panelinin kaydettiği
-`~/.ros/kontrol_merkezi/son_ayarlar.yaml`'dan yüklenir.
+Parametreler önce `config/*.yaml`'dan, sonra varsa `~/.ros/kontrol_merkezi/son_ayarlar.yaml`'dan
+yüklenir (eski ayar panelinden kalan dosya; artık onu yazan araç yok, elle düzenlenir ya da silinir).
 
-Sürücü + RViz + düğümler + ayar paneli hepsi birden:
-[`ros2 launch kontrol_merkezi lidar_sistem.launch.py`](../../araclar/kontrol_merkezi/README.md#-çalıştırma)
+Sürücü + algılama + RViz hepsi birden: `ros2 launch lidar_surus lidar_surus.launch.py`
+([`lidar_surus`](../../surus/lidar_surus/README.md)) ya da [`kontrol_paneli`](../../araclar/kontrol_paneli/README.md).
 
 Düğümleri tek tek çalıştırmak:
 
@@ -238,7 +208,7 @@ ros2 run lidar_algilama nesne_node --ros-args --params-file src/algilama/lidar_a
 
 ## ⚙️ Parametreler
 
-Tüm parametreler **çalışırken** değiştirilebilir (panelden veya `ros2 param set` ile).
+Tüm parametreler **çalışırken** değiştirilebilir (`ros2 param set` ile).
 Ondalıklı değerleri YAML'da mutlaka `90.0` gibi noktalı yazın, yoksa ROS tip hatası verir.
 
 Eksenler LiDAR'a göredir: **x = ileri, y = sol, z = yukarı**, birim metre.
@@ -277,7 +247,7 @@ Varsayılanlar **masa** düzenine göredir (LiDAR masada, zemin ~0.81 m aşağı
 | | `menzil` | `20.0` | Bundan uzak noktalar işlenmez (yatay, m) |
 | | `govde_x_min` … `govde_y_max` | masa ölçüleri | Gövde kutusu: içindeki noktalar yok sayılır. Hepsi `0.0` = kapalı |
 | | `voxel_boyu` | `0.08` | Nokta seyreltme küp boyu (m). `0.0` = kapalı |
-| Hareket | `sadece_dinamik` | `true` | Sadece hareketliler + yol koridorundakiler yayınlanır. Panelde nesne kartındaki **Sadece hareketliler** düğmesi |
+| Hareket | `sadece_dinamik` | `true` | Sadece hareketliler + yol koridorundakiler yayınlanır |
 | | `koridor_genislik` | `2.0` | Yol koridorunun toplam genişliği (araç + pay, m) |
 | | `koridor_uzunluk` | `8.0` | Yol koridoru LiDAR'dan bu kadar ileri (m) |
 | | `lidar_odometri` | `true` | Aracın hareketini taramalardan bul. `false` = araç duruyor varsay |
@@ -429,10 +399,8 @@ Varsayılan değerler LiDAR masadayken ölçüldü. Araca takarken en az şunlar
 | `nesne_node.koridor_genislik` | `2.0` | Araç genişliği + iki yanda ~0.3 m pay |
 | `nesne_node.nesne_gorus_genisligi` | `120` | Yandan karşıya geçen yayalar için geniş tutun (180–360) |
 
-> 💡 `z_min` çok aşağıda kalırsa **zemin engel sanılır** ve sürekli DUR alırsınız. Panelde *Alt sınır (zemin)*
-> çubuğunu, RViz'de zemin noktaları kaybolana kadar yukarı alın.
-
-Panelde **Kaydet…** ile `masa` ve `arac` diye iki profil oluşturup ortam değiştikçe tek tıkla geçebilirsiniz.
+> 💡 `z_min` çok aşağıda kalırsa **zemin engel sanılır** ve sürekli DUR alırsınız. `z_min`'i
+> (`ros2 param set /engel_node z_min ...`), RViz'de zemin noktaları kaybolana kadar yukarı alın.
 
 ---
 

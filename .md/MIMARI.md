@@ -1,7 +1,7 @@
 # MIMARI: sistem nasıl çalışır, ne neye bağlı
 
 Bu dosya, projeyi ilk kez gören birinin kodu taramadan
-çalışabilmesi içindir. Son güncelleme: 2026-11-30. Mimari değişince burayı da güncelleyin.
+çalışabilmesi içindir. Son güncelleme: 2026-12-03. Mimari değişince burayı da güncelleyin.
 Çelişki olursa **kod ve config dosyaları doğrudur**; buradaki sayılar o günün değerleridir.
 
 Ayrıntı: kurulum [README.md](../README.md), araç başında kullanım [nasil_calisir.md](nasil_calisir.md),
@@ -68,7 +68,6 @@ Araç Ayarları ve arayüzdeki engel mesafesi **ön tampondan** ölçülür (far
 | `surus/rota_surus` | `lokalizasyon_node`, `rota_takip`, `harita_hazirla` | msgs, lidar_surus |
 | `araclar/slam_kayit` | Ham SLAM kaydı, GLIM ayarları | rslidar_sdk, baslat, zed_wrapper (isteğe bağlı) |
 | `araclar/kontrol_paneli` | **Güncel arayüz**, 4 sekme (Python, `scripts/panel/`) | baslat, msgs, lidar_surus, rota_surus, slam_kayit |
-| `araclar/kontrol_merkezi` | Eski arayüz + `ayar_paneli`. Yenisiyle aynı anda açmayın | lidar_algilama, msgs, baslat |
 
 Launch zinciri (nasıl başlatılır sorusunun tek kaynağı launch'lardır):
 `rota_surus.launch` → `lidar_surus.launch` → rslidar_sdk + `lidar_algilama.launch` + ZED + `arac.launch` + RViz.
@@ -99,7 +98,7 @@ ZED wrapper ayrı çalışma alanında (`~/ros2_ws`); ortamı robotaksi_ws'ten *
 | Ölçü → parametre hesabı | `robotaksi_baslat/olculer.py` (launch'lar ve arayüz ortak) |
 | Sürüş / rota / Teensy | `lidar_surus_params.yaml`, `rota_params.yaml`, `arac_params.yaml` |
 | LiDAR takılış açısı | `robotaksi_baslat/config/lidar_surucu.yaml` (`lidar_yon_ayari` ölçüp yazar) |
-| Algılama ayarları (panelden) | `~/.ros/kontrol_merkezi/son_ayarlar.yaml`; ölçülerden hesaplananlar üstüne yazar |
+| Algılama ayarları | `lidar_algilama/config/*.yaml`, üstüne varsa `~/.ros/kontrol_merkezi/son_ayarlar.yaml` (eski ayar panelinden kalan, artık yazan yok), en üstte ölçülerden hesaplananlar |
 | SLAM kayıtları | `~/robotaksi_kayitlar/<TARIH_SAAT>_slam[_ad]/` (MCAP) |
 | Haritalar, rotalar | `~/robotaksi_haritalar/<kayıt>_imu` ya da `_lidar`, içinde `harita.pcd`, `rotalar/<ad>.yaml` |
 | Arayüz çıktısı | `~/.ros/kontrol_paneli/kontrol_paneli.log` |

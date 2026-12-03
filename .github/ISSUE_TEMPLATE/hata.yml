@@ -20,7 +20,7 @@ body:
     id: paket
     attributes:
       label: Paket
-      options: [lidar_algilama, kontrol_merkezi, robotaksi_msgs, robotaksi_baslat, sürücüler, diğer]
+      options: [lidar_algilama, kontrol_paneli, robotaksi_msgs, robotaksi_baslat, sürücüler, diğer]
     validations:
       required: true
   - type: textarea

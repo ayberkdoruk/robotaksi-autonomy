@@ -6,15 +6,15 @@ Kullanım:
   ros2 launch lidar_algilama lidar_algilama.launch.py arac_olculeri:=<yaml>
                                                                    # araç ölçülerinden hesapla
 
-Ayar paneli bu pakette değil: sürücü + RViz + düğümler + panel için
-  ros2 launch kontrol_merkezi lidar_sistem.launch.py
+Sürücü + algılama + RViz hepsi birden: ros2 launch lidar_surus lidar_surus.launch.py
 
 Parametreler şu sırayla yüklenir (sonraki öncekinin üstüne yazar):
   1) config/engel_params.yaml / config/nesne_params.yaml -> paketin varsayılan değerleri
-  2) ~/.ros/kontrol_merkezi/son_ayarlar.yaml -> panelde en son uygulanan ayarlar (varsa)
+  2) ~/.ros/kontrol_merkezi/son_ayarlar.yaml -> eski ayar panelinden kalan ayarlar (varsa;
+     onu yazan araç artık yok, elle düzenlenir ya da silinir)
      (dosyada "engel_node:" ve "nesne_node:" bölümleri ayrı ayrı durur)
   3) arac_olculeri verildiyse: o ölçülerden hesaplanan geometri (bakış yönü, engel koridoru,
-     zemin + kör sensör kontrolü, gövde kutusu, yol koridoru, DUR / DİKKAT mesafeleri). Panelin geri kalan ayarları
+     zemin + kör sensör kontrolü, gövde kutusu, yol koridoru, DUR / DİKKAT mesafeleri). son_ayarlar'ın geri kalanı
      (kümeleme, hareket, takip...) olduğu gibi kalır.
 """
 

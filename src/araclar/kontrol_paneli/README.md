@@ -23,9 +23,6 @@ bölgeleriyle çizilir.
 Rota Planlayıcı'da harita noktaları yüksekliğe göre renklenir (zemin, 0.3–0.7 m, 0.7–3 m, 3 m üstü; beyaz = veri yok).
 Zemin, en alçak güçlü katmandan hesaplanır (`cekirdek/harita.py`).
 
-Eski `kontrol_merkezi` ile aynı anda açmayın (ikisi de aynı LiDAR'ı yönetir). Kayıt, harita ve rota
-dosyaları ortaktır.
-
 ## Açmak
 
 ```bash

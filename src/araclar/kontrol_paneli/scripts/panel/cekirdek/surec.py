@@ -163,9 +163,9 @@ class Surec:
 
 
 # -----------------------------------------------------------------------------
-# Başka bir yerden (eski Kontrol Merkezi, terminal, arkadaşın arac_baslat.sh'ı) açılmış programlar
+# Başka bir yerden (terminal, arkadaşın arac_baslat.sh'ı) açılmış programlar
 # -----------------------------------------------------------------------------
-LAUNCH_PAKETLERI = ("lidar_algilama", "kontrol_merkezi", "lidar_surus", "slam_kayit", "rota_surus")
+LAUNCH_PAKETLERI = ("lidar_algilama", "lidar_surus", "slam_kayit", "rota_surus")
 
 
 def _ros2_alt_komut(arg, *beklenen):
