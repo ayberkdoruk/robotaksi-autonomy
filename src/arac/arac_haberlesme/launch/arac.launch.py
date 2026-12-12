@@ -8,7 +8,7 @@
 seri:=eski (varsayılan): araçtaki eski tek byte firmware (RC kumanda T8FB, mod = SWA)
 -> eski_seri_node. seri:=5byte: robotaxi_gamepad firmware -> serial_comm_node.
 
-Sürüş yöntemleri araca /arac/komut (robotaksi_msgs/AracKomutu) ile konuşur.
+Otonom komutu mutex_node, /arac/komut (robotaksi_msgs/AracKomutu) üzerinden yayınlar.
 """
 
 import os

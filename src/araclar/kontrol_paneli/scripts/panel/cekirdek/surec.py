@@ -184,8 +184,11 @@ def _launch_mi(arg):
 DESENLER = {
     "surucu": ("LiDAR sürücüsü", "rslidar_sdk_node",
                lambda arg: os.path.basename(arg[0]) == "rslidar_sdk_node"),
+    "karar": ("Otonom karar düğümü", "mutex_node", lambda arg: os.path.basename(arg[0]) == "mutex_node"),
     "engel": ("engel_node", "engel_node", lambda arg: arg[0].endswith("/engel_node")),
     "nesne": ("nesne_node", "nesne_node", lambda arg: arg[0].endswith("/nesne_node")),
+    "tabela": ("tabela_node", "tabela_node",
+               lambda arg: any(os.path.basename(a) in ("tabela_node", "tabela_node.py") for a in arg[:2])),
     "oynatici": ("kayıt oynatıcı (ros2 bag play)", "bag play", lambda arg: _ros2_alt_komut(arg, "bag", "play")),
     "seri": ("Teensy seri düğümü", "serial_comm_node|eski_seri_node",
              lambda arg: any(os.path.basename(a) in ("serial_comm_node", "eski_seri_node", "eski_seri_node.py")

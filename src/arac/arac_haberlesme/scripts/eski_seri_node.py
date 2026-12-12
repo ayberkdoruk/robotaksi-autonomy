@@ -181,7 +181,7 @@ def main() -> None:
                      f"kuyruk={kuyruk()} | yazma={'KURU' if fd is None else 'OK'}")
 
     n.create_subscription(AracKomutu, '/arac/komut', komut_geldi, 10)
-    n.create_subscription(String, '/lidar_surus/durum', surus_durumu, 10)
+    n.create_subscription(String, '/mutex_node/durum', surus_durumu, 10)
     n.create_timer(0.1, tur)
     log.info('ESKI firmware seri yazici hazir (201 gaz / 202 fren / 25-165 direksiyon). '
              'Manuel / otonom = kumandada SWA. Baslangic: FREN')

@@ -1,0 +1,6 @@
+# Yalnız tabela algılama seçildiğinde (zed:=false tabela:=true) ZED wrapper'ın kendi
+# yaya / araç nesne algılamasını kapatır; GPU belleği ve açılış süresi YOLO modeline kalır.
+/**:
+    ros__parameters:
+        object_detection:
+            od_enabled: false

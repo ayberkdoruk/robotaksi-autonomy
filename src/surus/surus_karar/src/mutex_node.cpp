@@ -1,32 +1,26 @@
-// lidar_surus_node: düz git, önüne engel ya da yaya gelirse dur.
+// mutex_node: rotalı ve rotasız sürüş için nihai otonom komut ve karar nedeni.
 //
 // Girdi : /engel/durum  (robotaksi_msgs/EngelDurumu, engel_node)  -> yelpazede DUR / DİKKAT
 //         /nesne/liste  (robotaksi_msgs/NesneDizisi, nesne_node)  -> yol koridorundaki nesneler
+//         /tabela/liste (robotaksi_msgs/TabelaDizisi) -> yakın tabelada dur, boş kareleri bekle
 //         /zed_alan/durum (robotaksi_msgs/KameraAlanDurumu, zed_algilama/zed_alan_node)
-//                                                                 -> ZED alanında yaya / araç (zed_kullan)
+//                                                                 -> ZED alanında yaya (zed_kullan)
 // Çıktı : /arac/komut   (robotaksi_msgs/AracKomutu, 20 Hz)        -> arac_haberlesme/serial_comm_node
-//         /lidar_surus/durum (std_msgs/String)                    -> şu anki karar + sebep
+//         /mutex_node/durum (std_msgs/String)                    -> şu anki karar + sebep
 //
 // Karar sırası (ilk tutan kazanır), her 50 ms'de bir:
 //   1) surus_aktif = false            -> BEKLIYOR    (fren)
 //   2) azami_surus_suresi doldu       -> SURE_DOLDU  (fren, yeniden aktif edilene kadar)
 //   3) algılama verisi bayat / yok    -> VERI_YOK    (fren)  LiDAR, ZED ya da düğüm düşerse araç durur
 //      ya da LiDAR kör (/engel/durum kor: alanda zemin görülmüyor, önü kapalı / LiDAR oynamış)
+//      Rota takibi durma istiyorsa -> ROTA_DUR (fren)
 //   4) engel DUR ya da koridorda yakın / çarpışmak üzere nesne -> DUR (fren)
-//   5) ZED penceresi açık             -> ZED_DUR     (fren)
+//   5) ZED koridorunda yaya var             -> ZED_DUR     (fren)
+//      Onaylı tabela yakın                 -> TABELA_DUR  (durduran tabela kaybolana kadar fren)
 //   6) son DUR / VERI_YOK'tan beri kalkis_bekleme geçmedi -> KALKIS_BEKLE (fren)
 //   7) engel DİKKAT ya da koridorda nesne -> DIKKAT (dikkatte_gaz_kes ise gaz kesilir, fren yok)
 //   8) yol boş                        -> GIDIYOR     (gaz)
 //
-// LiDAR önceliklidir; ZED sadece kısa bir ihtiyat freni yaptırır:
-//   - LiDAR görüyorsa (DUR) ZED'e bakılmaz: LiDAR boşalana kadar dur, sonra kalkis_bekleme.
-//   - LiDAR boş, ZED alanında yeni bir yaya / araç belirdi -> zed_bekleme saniye ZED_DUR.
-//     ZED hâlâ görse bile süre dolunca kalkılır (ZED yanılabilir, LiDAR boş diyor) ve o algı
-//     "susturulur": ZED alanı bir kez boşalana kadar araç ZED yüzünden yeniden durmaz.
-//   - ZED görürken LiDAR da DUR verdiyse ZED süresi LiDAR boşaldığı andan sayılır
-//     (kalkis_bekleme ile aynı anda biter).
-//   - ZED kör ise (karanlık, güneş, lens kapalı: /zed_alan/durum kor) ZED yok sayılır ve
-//     sadece LiDAR ile gidilir. LiDAR kör ise araç durur: güvenlik LiDAR'a dayanıyor.
 // Direksiyon: yon_tutma = "kapali" ise hep duz_direksiyon. "lidar" ya da "imu" ise sürüş
 // başlatıldığı andaki yön hedef alınır; araç saparsa direksiyon ters yöne düzeltilir:
 //   direksiyon = duz_direksiyon - yon_kazanc * (hedef_yon - yon)   [derece, sola dönüş +]
@@ -38,9 +32,9 @@
 //   Komut veri_zaman_asimi'ndan uzun süre gelmezse VERI_YOK (fren). Engel kuralları aynen geçerli.
 //
 // Araç önce surus_aktif=false (fren) ile açılır. Başlatmak:
-//   ros2 param set /lidar_surus surus_aktif true
+//   ros2 param set /mutex_node surus_aktif true
 // Durdurmak:
-//   ros2 param set /lidar_surus surus_aktif false
+//   ros2 param set /mutex_node surus_aktif false
 
 #include <rclcpp/rclcpp.hpp>
 #include <std_msgs/msg/string.hpp>
@@ -49,11 +43,14 @@
 #include <robotaksi_msgs/msg/kamera_alan_durumu.hpp>
 #include <robotaksi_msgs/msg/nesne_dizisi.hpp>
 #include <robotaksi_msgs/msg/rota_komutu.hpp>
+#include <robotaksi_msgs/msg/tabela_dizisi.hpp>
 
 #include <chrono>
 #include <cstdio>
 #include <algorithm>
 #include <cmath>
+#include <optional>
+#include <set>
 #include <string>
 
 #include <nav_msgs/msg/odometry.hpp>
@@ -64,19 +61,29 @@ using robotaksi_msgs::msg::EngelDurumu;
 using robotaksi_msgs::msg::KameraAlanDurumu;
 using robotaksi_msgs::msg::NesneDizisi;
 using robotaksi_msgs::msg::RotaKomutu;
+using robotaksi_msgs::msg::TabelaDizisi;
 
-class LidarSurusNode : public rclcpp::Node
+class MutexNode : public rclcpp::Node
 {
 public:
-  LidarSurusNode()
-  : Node("lidar_surus"), saat_(RCL_STEADY_TIME)
+  MutexNode()
+  : Node("mutex_node"), saat_(RCL_STEADY_TIME)
   {
     declare_parameter<bool>("surus_aktif", false);
     declare_parameter<int64_t>("duz_direksiyon", 84);
     declare_parameter<bool>("engel_kullan", true);
     declare_parameter<bool>("nesne_kullan", true);
     declare_parameter<bool>("zed_kullan", false);
-    declare_parameter<double>("zed_bekleme", 2.0);
+    rcl_interfaces::msg::ParameterDescriptor secim;
+    secim.read_only = true;
+    const bool tabela_kullan = declare_parameter<bool>("tabela_kullan", false, secim);
+    rcl_interfaces::msg::ParameterDescriptor esik;
+    auto & aralik = esik.floating_point_range.emplace_back();
+    aralik.from_value = 0.1;
+    aralik.to_value = 35.0;
+    declare_parameter<double>("tabela_izleme_mesafesi", 35.0, esik);
+    declare_parameter<double>("tabela_dur_mesafesi", 3.0, esik);
+    declare_parameter<double>("tabela_kalkis_bekleme", 2.0, esik);
     declare_parameter<double>("veri_zaman_asimi", 0.5);
     declare_parameter<double>("nesne_dur_mesafesi", 3.0);
     declare_parameter<double>("nesne_dikkat_mesafesi", 6.0);
@@ -91,7 +98,7 @@ public:
     declare_parameter<double>("rota_birim_derece", 2.3);   // yon_tutma=rota: 1 derece kaç Teensy birimi
 
     komut_pub_ = create_publisher<AracKomutu>("/arac/komut", 10);
-    durum_pub_ = create_publisher<std_msgs::msg::String>("/lidar_surus/durum", 10);
+    durum_pub_ = create_publisher<std_msgs::msg::String>("/mutex_node/durum", 10);
 
     engel_sub_ = create_subscription<EngelDurumu>(
       "/engel/durum", 10, [this](const EngelDurumu::SharedPtr m) {
@@ -111,6 +118,11 @@ public:
         zed_zamani_ = saat_.now();
         zed_alindi_ = true;
       });
+
+    if (tabela_kullan) {
+      tabela_sub_ = create_subscription<TabelaDizisi>(
+        "/tabela/liste", 1, [this](const TabelaDizisi & m) { tabelaGeldi(m); });
+    }
 
     // Yön kaynakları (yon_tutma). İkisine de abone olunur; hangisinin kullanılacağı
     // yon_tutma parametresinden okunur, çalışırken değiştirilebilir.
@@ -134,13 +146,13 @@ public:
     timer_ = create_wall_timer(std::chrono::milliseconds(50), [this]() { tur(); });
 
     RCLCPP_INFO(get_logger(),
-      "lidar_surus hazir (surus_aktif=false, FREN). Baslatmak icin: "
-      "ros2 param set /lidar_surus surus_aktif true");
+      "mutex_node hazir (surus_aktif=false, FREN). Baslatmak icin: "
+      "ros2 param set /mutex_node surus_aktif true");
   }
 
 private:
   enum class Durum {
-    BEKLIYOR, SURE_DOLDU, VERI_YOK, ROTA_DUR, DUR, ZED_DUR, KALKIS_BEKLE, DIKKAT, GIDIYOR
+    BEKLIYOR, SURE_DOLDU, VERI_YOK, ROTA_DUR, DUR, ZED_DUR, TABELA_DUR, KALKIS_BEKLE, DIKKAT, GIDIYOR
   };
 
   static const char * ad(Durum d)
@@ -152,10 +164,12 @@ private:
       case Durum::ROTA_DUR: return "ROTA_DUR";
       case Durum::DUR: return "DUR";
       case Durum::ZED_DUR: return "ZED_DUR";
+      case Durum::TABELA_DUR: return "TABELA_DUR";
       case Durum::KALKIS_BEKLE: return "KALKIS_BEKLE";
       case Durum::DIKKAT: return "DIKKAT";
-      default: return "GIDIYOR";
+      case Durum::GIDIYOR: return "GIDIYOR";
     }
+    return "BILINMEYEN";
   }
 
   // Dörtlükten (quaternion) z ekseni etrafındaki açıyı (yaw, derece) çıkarır
@@ -166,7 +180,7 @@ private:
     }
     yon_ = std::atan2(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z)) * 180.0 / M_PI;
     yon_zamani_ = saat_.now();
-    yon_alindi_ = true;
+    yon_alindi_ = std::isfinite(yon_) && (x != 0.0 || y != 0.0 || z != 0.0 || w != 0.0);
   }
 
   // Yol koridorundaki nesnelere bakar: 2 = dur, 1 = dikkat, 0 = boş
@@ -199,6 +213,53 @@ private:
     return karar;
   }
 
+  void tabelaGeldi(const TabelaDizisi & m)
+  {
+    const auto simdi = saat_.now();
+    const rclcpp::Time damga(m.header.stamp);
+    // Aynı kamera karesinin tekrarları boş yol kanıtı olamaz.
+    if (damga.nanoseconds() <= 0 || damga <= tabela_damgasi_) {
+      return;
+    }
+    const double zaman_asimi = get_parameter("veri_zaman_asimi").as_double();
+    if (!tabela_zamani_ || (simdi - *tabela_zamani_).seconds() > zaman_asimi ||
+      (damga - tabela_damgasi_).seconds() > zaman_asimi)
+    {
+      tabela_bos_baslangic_.reset();
+    }
+    tabela_damgasi_ = damga;
+    tabela_zamani_ = simdi;
+    izlenen_tabela_.reset();
+    std::set<uint64_t> gorulen_durdurucular;
+    const double esik = get_parameter("tabela_dur_mesafesi").as_double();
+    const double menzil = get_parameter("tabela_izleme_mesafesi").as_double();
+    for (const auto & t : m.tabelalar) {
+      const bool mesafe_var = std::isfinite(t.mesafe) && t.mesafe > 0;
+      if ((mesafe_var && t.mesafe <= esik) || durduran_tabelalar_.count(t.takip_id)) {
+        if (gorulen_durdurucular.empty()) {
+          durduran_tabela_sinifi_ = t.sinif;
+        }
+        gorulen_durdurucular.insert(t.takip_id);
+      }
+      if (mesafe_var && t.mesafe <= menzil && (!izlenen_tabela_ || t.mesafe < *izlenen_tabela_)) {
+        izlenen_tabela_ = t.mesafe;
+      }
+    }
+    durduran_tabelalar_.swap(gorulen_durdurucular);
+    if (!durduran_tabelalar_.empty()) {
+      tabela_bos_baslangic_.reset();
+      tabela_fren_ = true;
+    } else if (tabela_fren_) {
+      if (!tabela_bos_baslangic_) {
+        tabela_bos_baslangic_ = simdi;
+      }
+      const double bekleme = get_parameter("tabela_kalkis_bekleme").as_double();
+      if ((simdi - *tabela_bos_baslangic_).seconds() >= bekleme) {
+        tabela_fren_ = false;
+      }
+    }
+  }
+
   void tur()
   {
     const rclcpp::Time simdi = saat_.now();
@@ -225,8 +286,6 @@ private:
       hedef_var_ = false;   // hedef yön: aktif edildikten sonraki ilk yön verisi
       son_dur_ = simdi;
       sure_doldu_ = false;
-      zed_dur_bitis_ = simdi;     // ZED penceresi kapalı; o an ZED görüyorsa yeni algı sayılır
-      onceki_zed_var_ = false;
     }
     onceki_aktif_ = aktif;
 
@@ -243,6 +302,9 @@ private:
       d = Durum::SURE_DOLDU;
       std::snprintf(yazi, sizeof(yazi), "azami_surus_suresi %.0f sn doldu", azami_sure);
       sebep = yazi;
+    } else if (!yon_acik && !rota_modu && yon_tutma != "kapali") {
+      d = Durum::VERI_YOK;
+      sebep = "gecersiz yon_tutma: " + yon_tutma;
     } else if (yon_acik && !yon_taze) {
       d = Durum::VERI_YOK;
       sebep = yon_tutma == "imu" ?
@@ -251,9 +313,9 @@ private:
     } else if (rota_modu && !rota_taze) {
       d = Durum::VERI_YOK;
       sebep = "/rota/komut gelmiyor (lokalizasyon / rota_takip?)";
-    } else if (rota_modu && rota_.dur) {
-      d = Durum::ROTA_DUR;
-      sebep = rota_.sebep;
+    } else if (rota_modu && !std::isfinite(rota_.direksiyon_derece)) {
+      d = Durum::VERI_YOK;
+      sebep = "gecersiz rota direksiyonu";
     } else if (engel_kullan &&
       (!engel_alindi_ || (simdi - engel_zamani_).seconds() > zaman_asimi))
     {
@@ -275,6 +337,15 @@ private:
     {
       d = Durum::VERI_YOK;
       sebep = "/zed_alan/durum gelmiyor (ZED / zed_alan_node?)";
+    } else if (zed_kullan && zed_.kor) {
+      d = Durum::VERI_YOK;
+      sebep = "ZED kor: " + zed_.kor_sebebi;
+    } else if (tabela_sub_ && (!tabela_zamani_ || (simdi - *tabela_zamani_).seconds() > zaman_asimi)) {
+      d = Durum::VERI_YOK;
+      sebep = "/tabela/liste gelmiyor";
+    } else if (rota_modu && rota_.dur) {
+      d = Durum::ROTA_DUR;
+      sebep = rota_.sebep;
     } else {
       int nesne = 0;
       std::string nesne_sebep;
@@ -285,20 +356,6 @@ private:
       const bool engel_dikkat = engel_kullan && engel_.durum == EngelDurumu::DIKKAT;
       const bool lidar_dur = engel_dur || nesne == 2;
 
-      // ZED penceresi: yeni ZED algısında (ya da LiDAR DUR verirken ZED de görüyorsa) açılır,
-      // zed_bekleme sonra kapanır. ZED görmeye devam etse de yeniden açılmaz (susturulur).
-      const bool zed_kor = zed_kullan && zed_.kor;
-      const bool zed_var = zed_kullan && !zed_kor && zed_.nesne_var;
-      if (zed_var && (!onceki_zed_var_ || lidar_dur)) {
-        zed_dur_bitis_ = simdi + rclcpp::Duration::from_seconds(
-          get_parameter("zed_bekleme").as_double());
-      }
-      onceki_zed_var_ = zed_var;
-      if (zed_var) {
-        std::snprintf(yazi, sizeof(yazi), "ZED %s %.1f m", zed_.etiket.c_str(), zed_.mesafe);
-        zed_yazi_ = yazi;
-      }
-
       if (lidar_dur) {
         d = Durum::DUR;
         if (engel_dur) {
@@ -307,12 +364,14 @@ private:
         } else {
           sebep = nesne_sebep;
         }
-        son_dur_ = simdi;
-      } else if (simdi < zed_dur_bitis_) {
+      } else if (zed_kullan && zed_.nesne_var && zed_.etiket == "yaya") {
         d = Durum::ZED_DUR;
-        std::snprintf(yazi, sizeof(yazi), "%s, LiDAR bos (%.1f sn)",
-          zed_var ? zed_yazi_.c_str() : "ZED alani bosaldi", (zed_dur_bitis_ - simdi).seconds());
+        std::snprintf(yazi, sizeof(yazi), "ZED yaya %.1f m", zed_.mesafe);
         sebep = yazi;
+      } else if (tabela_fren_) {
+        // Kendi boş-kare beklemesini uygular; genel kalkış sayacını ikinci kez başlatma.
+        d = Durum::TABELA_DUR;
+        sebep = (tabela_bos_baslangic_ ? "kayboldu " : "goruluyor ") + durduran_tabela_sinifi_;
       } else if ((simdi - son_dur_).seconds() < get_parameter("kalkis_bekleme").as_double()) {
         d = Durum::KALKIS_BEKLE;
         std::snprintf(yazi, sizeof(yazi), "%.1f sn",
@@ -326,25 +385,20 @@ private:
         } else {
           sebep = nesne_sebep;
         }
-      }
-      // ZED görüyor ama süresi doldu: LiDAR'a güvenilip gidiliyor (izleme için yaz)
-      if (zed_var && d != Durum::DUR && d != Durum::ZED_DUR) {
-        sebep += (sebep.empty() ? "" : " | ") + zed_yazi_ + " yok sayiliyor (LiDAR bos)";
-      }
-      if (zed_kor) {
-        sebep += (sebep.empty() ? "" : " | ") + std::string("ZED KOR (") + zed_.kor_sebebi +
-          "): sadece LiDAR";
+      } else if (izlenen_tabela_) {
+        std::snprintf(yazi, sizeof(yazi), "Tabela izleniyor %.1f m", *izlenen_tabela_);
+        sebep = yazi;
       }
     }
 
     // Veri kesilmesi de DUR sayılır: veri geri gelince kalkis_bekleme kadar beklemeden kalkma
-    if (d == Durum::VERI_YOK || d == Durum::ROTA_DUR) {
+    if (d == Durum::DUR || d == Durum::ZED_DUR || d == Durum::VERI_YOK || d == Durum::ROTA_DUR) {
       son_dur_ = simdi;
     }
 
     AracKomutu k;
     k.header.stamp = now();
-    k.kaynak = "lidar_surus";
+    k.kaynak = "mutex_node";
     // Direksiyon: düz + yön düzeltmesi
     const int duz = static_cast<int>(get_parameter("duz_direksiyon").as_int());
     int direksiyon = duz;
@@ -364,7 +418,7 @@ private:
       std::snprintf(yazi, sizeof(yazi), " (yon hatasi %+.1f derece, direksiyon %d)", hata,
         direksiyon);
       yon_yazi = yazi;
-    } else if (rota_modu && rota_taze && aktif) {
+    } else if (rota_modu && rota_taze && aktif && std::isfinite(rota_.direksiyon_derece)) {
       const double derece = rota_.direksiyon_derece;   // sola + -> Teensy değeri küçülür
       direksiyon = duz - static_cast<int>(std::lround(
         get_parameter("rota_birim_derece").as_double() * derece));
@@ -410,6 +464,13 @@ private:
   rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr odom_sub_;
   rclcpp::Subscription<sensor_msgs::msg::Imu>::SharedPtr imu_sub_;
   rclcpp::Subscription<RotaKomutu>::SharedPtr rota_sub_;
+  rclcpp::Subscription<TabelaDizisi>::SharedPtr tabela_sub_;
+  rclcpp::Time tabela_damgasi_{0, 0, RCL_ROS_TIME};
+  std::optional<rclcpp::Time> tabela_zamani_, tabela_bos_baslangic_;
+  bool tabela_fren_ = false;
+  std::set<uint64_t> durduran_tabelalar_;
+  std::string durduran_tabela_sinifi_;
+  std::optional<float> izlenen_tabela_;
   rclcpp::TimerBase::SharedPtr timer_;
   RotaKomutu rota_;
   rclcpp::Time rota_zamani_{0, 0, RCL_STEADY_TIME};
@@ -425,10 +486,7 @@ private:
   bool nesne_alindi_ = false;
   KameraAlanDurumu zed_;
   rclcpp::Time zed_zamani_{0, 0, RCL_STEADY_TIME};
-  rclcpp::Time zed_dur_bitis_{0, 0, RCL_STEADY_TIME};   // ZED_DUR bu ana kadar sürer
   bool zed_alindi_ = false;
-  bool onceki_zed_var_ = false;
-  std::string zed_yazi_;
   bool onceki_aktif_ = false;
   bool sure_doldu_ = false;
   std::string yon_kaynagi_;
@@ -443,7 +501,7 @@ private:
 int main(int argc, char ** argv)
 {
   rclcpp::init(argc, argv);
-  rclcpp::spin(std::make_shared<LidarSurusNode>());
+  rclcpp::spin(std::make_shared<MutexNode>());
   rclcpp::shutdown();
   return 0;
 }

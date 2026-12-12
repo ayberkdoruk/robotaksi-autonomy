@@ -18,7 +18,7 @@ PROFIL_ADLARI = {"surus": "Sürüş sistemi", "slam": "SLAM kaydı", "glim": "Ha
 
 # Başlamadan önce başka yerden açılmış olup olmadığına bakılan program türleri
 CAKISMALAR = {
-    "surus": ["surucu", "engel", "nesne", "oynatici", "seri", "launch"],
+    "surus": ["surucu", "engel", "nesne", "tabela", "karar", "oynatici", "seri", "launch"],
     "slam": ["surucu", "oynatici", "launch"],
     "glim": [],
 }

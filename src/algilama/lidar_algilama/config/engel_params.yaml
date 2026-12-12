@@ -31,7 +31,7 @@ engel_node:
 
     # Kör sensör kontrolü: alanda beklenen yükseklikte zemin görülmüyorsa /engel/durum'da
     # kor = true (LiDAR'ın önü kapalı / kirli ya da LiDAR yukarı kaymış: alan "boş" görünür ama
-    # değildir). lidar_surus bunu VERI_YOK sayar ve fren yapar. Masada zemin olmadığı için
+    # değildir). mutex_node bunu VERI_YOK sayar ve fren yapar. Masada zemin olmadığı için
     # kapalı; araçta launch arac_olculeri'nden açar (zemin_z = -lidar_yukseklik).
     kor_kontrol: false
     zemin_z: -1.0            # zeminin LiDAR merkezine göre beklenen yüksekliği (metre)

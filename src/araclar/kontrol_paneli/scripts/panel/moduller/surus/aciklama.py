@@ -1,26 +1,56 @@
 """
 Sürüş kararının ve direksiyonun ekranda gösterilen kısa sebebi. Karar vermez, ROS / Qt bilmez:
-/lidar_surus/durum yazısını ("AD: sebep") ve algılama mesajlarını okunur cümleye çevirir.
+/mutex_node/durum yazısını ("AD: sebep") ve algılama mesajlarını okunur cümleye çevirir.
 """
 
 import math
 import re
 
-# /lidar_surus/durum adı → (şerit rengi, büyük yazı)
+# /mutex_node/durum adı → (şerit rengi, büyük yazı)
 KARAR = {"GIDIYOR": ("gidiyor", "Gidiyor"), "DIKKAT": ("dikkat", "Dikkat"), "DUR": ("dur", "Duruyor"),
-         "ZED_DUR": ("dur", "Duruyor"), "ROTA_DUR": ("dur", "Duruyor"), "VERI_YOK": ("dur", "Duruyor: veri yok"),
+         "TABELA_DUR": ("dur", "Duruyor: tabela"), "ZED_DUR": ("dur", "Duruyor"),
+         "ROTA_DUR": ("dur", "Duruyor"), "VERI_YOK": ("dur", "Duruyor: veri yok"),
          "SURE_DOLDU": ("dur", "Duruyor: süre doldu"), "BEKLIYOR": ("frende", "Frende"),
          "KALKIS_BEKLE": ("frende", "Kalkış bekleniyor")}
-DURUS = ("DUR", "ZED_DUR", "ROTA_DUR", "VERI_YOK")
+DURUS = ("DUR", "ZED_DUR", "TABELA_DUR", "ROTA_DUR", "VERI_YOK")
 DIREKSIYON_EKI = re.compile(r"\s*\((rota|yon hatasi) ([+-][0-9.]+) derece, direksiyon -?\d+\)$")
 NESNE = re.compile(r"^nesne #\d+ (\S*) ([0-9.]+) m( \(carpisma yakin\))?")
 ZED = re.compile(r"^ZED (\S+) ([0-9.]+) m")
 KUTU_PAYI = 0.4      # m: engel noktası nesne kutusunun bu kadar dışındaysa da aynı nesne sayılır
 # LiDAR etiketi kaba bir tahmindir (nesne_node): kesin yaya denmez
-LIDAR_AD = {"yaya_adayi": "yaya olabilir", "yapi": "duvar / yapı"}
+LIDAR_AD = {"yapi": "duvar / yapı"}
 ZED_AD = {"yaya": "yaya", "arac": "araç"}
+TABELA_AD = {
+    "dur": "Dur",
+    "durak": "Durak",
+    "engelli_park": "Engelli park",
+    "ileri_ve_sag": "İleri ve sağ",
+    "ileri_ve_sol": "İleri ve sol",
+    "kavsak": "Döner kavşak",
+    "kirmizi_isik": "Kırmızı ışık",
+    "park": "Park",
+    "parkedilemez": "Park edilemez",
+    "parknot": "Duraklamak ve park yasak",
+    "sag": "Sağ mecburi yön",
+    "sagadon": "Sağa dön",
+    "sagnot": "Sağa dönülmez",
+    "sol": "Sol mecburi yön",
+    "soladon": "Sola dön",
+    "solnot": "Sola dönülmez",
+    "tasitgiremez": "Taşıt giremez",
+    "yayagecidi": "Yaya geçidi",
+    "yesil_isik": "Yeşil ışık",
+    "zduba": "Duba",
+    "zikiyon": "İki yönlü yol",
+    "zileri": "İleri mecburi yön",
+    "zilerivemelih": "İleri mecburi",
+    "zsagcapraz": "Sağdan gidiniz",
+    "ztunel": "Tünel",
+}
 VERI_YOK = (("/engel/durum", "LiDAR engel verisi gelmiyor."), ("/nesne/liste", "LiDAR nesne verisi gelmiyor."),
             ("/zed_alan/durum", "ZED kamera verisi gelmiyor."), ("/rota/komut", "Rota takipçisinden veri gelmiyor."),
+            ("/tabela/liste", "Güncel tabela algılama sonucu gelmiyor."),
+            ("ZED kor", "ZED kamera önünü göremiyor."),
             ("yon (", "Yön verisi gelmiyor."), ("LiDAR kor", "LiDAR önünü göremiyor (kapalı, kirli ya da oynamış)."))
 
 
@@ -44,7 +74,7 @@ def nesne_bul(nesneler, nokta):
 
 
 def _engel_cumlesi(sebep, engel, nesneler, zed, on_tampon):
-    """LiDAR'ın gördüğü: (kısa ad, cümle). sebep: "engel 2.4 m" ya da "nesne #3 yaya_adayi 2.4 m"."""
+    """LiDAR'ın gördüğü: (kısa ad, cümle). sebep: "engel 2.4 m" ya da "nesne #3 engel 2.4 m"."""
     m = NESNE.match(sebep)
     if m:
         ad, uzak, ek = m.group(1), f"LiDAR'dan {m.group(2)} m", ", çarpışma yakın" if m.group(3) else ""
@@ -76,10 +106,7 @@ def _rota_cumlesi(sebep):
 def karar(ad, sebep, engel=None, nesneler=(), zed=None, on_tampon=None, gaz=None, son_durus="", hazir=True):
     """(şerit rengi, büyük yazı, sebep cümlesi, kısa duruş sebebi)"""
     renk, yazi = KARAR.get(ad, ("kapali", ad))
-    parcalar = [x.strip() for x in sebep.split(" | ")] if sebep else []
-    # " | " sonrası ZED notları (lidar_surus ekler); GIDIYOR'da tek başına da gelebilir
-    notlar = [x for x in parcalar if "yok sayiliyor" in x or x.startswith("ZED KOR")]
-    ana = next((x for x in parcalar if x not in notlar), "")
+    ana = sebep
     kisa, neden = "", ana
     if ad in ("DUR", "DIKKAT"):
         kisa, neden = _engel_cumlesi(ana, engel, nesneler, zed if ad == "DUR" else None, on_tampon)
@@ -90,9 +117,13 @@ def karar(ad, sebep, engel=None, nesneler=(), zed=None, on_tampon=None, gaz=None
         m = ZED.match(ana)
         kisa = ZED_AD.get(m.group(1), m.group(1)) if m else "kamera"
         yazi += f": {kisa}"
-        kalan = re.search(r"\(([0-9.]+) sn\)", ana)
-        neden = (f"Kamera: {kisa}, {m.group(2)} m. LiDAR boş" if m else "Kamera alanı boşaldı, LiDAR boş")
-        neden += f", {kalan.group(1)} sn sonra devam." if kalan else "."
+        neden = (f"ZED koridorunda yaya, {m.group(2)} m." if m else "ZED koridorunda yaya var.")
+    elif ad == "TABELA_DUR":
+        durum, _, sinif = ana.partition(" ")
+        kisa = TABELA_AD.get(sinif, sinif) if durum in ("goruluyor", "kayboldu") and sinif else "tabela"
+        yazi = f"Duruyor: {kisa}"
+        neden = ("Durduran tabela kayboldu. Kalkış süresi bekleniyor." if "kayboldu" in ana
+                 else "Durduran tabela hâlâ görünür durumda.")
     elif ad == "ROTA_DUR":
         kisa, neden = _rota_cumlesi(ana)
         yazi += f": {kisa}"
@@ -107,12 +138,9 @@ def karar(ad, sebep, engel=None, nesneler=(), zed=None, on_tampon=None, gaz=None
         neden = ("Sistem hazır, Sürüşü başlat ile kalkar." if hazir else
                  "Başlatma adımları tamamlanınca sürüş açılır.")
     elif ad == "GIDIYOR":
-        neden = ("Önünde engel var ama uzakta." if engel is not None and engel.engel_var else
+        neden = (ana if ana.startswith("Tabela izleniyor") else
+                 "Önünde engel var ama uzakta." if engel is not None and engel.engel_var else
                  "Koridorda engel yok." if engel is not None else "")
-    for x in notlar:
-        m = ZED.match(x)
-        neden += (f" Kamera {ZED_AD.get(m.group(1), m.group(1))} görüyor, LiDAR boş: beklemesi doldu, gidiyor." if m
-                  else " Kamera göremiyor, sadece LiDAR kullanılıyor.")
     return renk, yazi, neden.strip(), kisa
 
 
@@ -139,3 +167,19 @@ def direksiyon(ad, yon_eki, rota_komut, rota_modu):
             return "Direksiyon düz: yön korunuyor."
         return f"Direksiyon {_yon(h)}: araç {abs(h):.1f}° {_yon(-h)} sapmış, yönü düzeltiyor."
     return "Direksiyon düz: rotasız modda dönmez."
+
+
+def tabela_ozeti(tabelalar, en_cok=3):
+    """Tabela[] → [(görünen_ad, ayrıntı_metni), ...], ek_sayı.
+    Örn: [("Sağa dön", "3.8 m · %94"), ("Durak", "7.1 m · %88")], 0."""
+    liste = []
+    for t in tabelalar[:en_cok]:
+        ad = TABELA_AD.get(t.sinif, t.sinif)
+        parca = []
+        if math.isfinite(t.mesafe) and t.mesafe > 0.0:
+            parca.append(f"{t.mesafe:.1f} m")
+        else:
+            parca.append("mesafe ölçülemedi")
+        parca.append(f"%{t.guven * 100.0:.0f}")
+        liste.append((ad, " · ".join(parca)))
+    return liste, max(0, len(tabelalar) - en_cok)

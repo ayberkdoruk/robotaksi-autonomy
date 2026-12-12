@@ -31,10 +31,10 @@ terminalsiz Kontrol Merkezi
 
 - **İki sürüş modu** — *Rotasız:* düz gider, engelde durur, yol boşalınca kalkar. *Rota ile:* hazır haritada
   konumunu bulur (NDT), çizilmiş rotayı izler (pure pursuit), engelde durur. İkisinde de gaz / fren kararını
-  `lidar_surus` verir. Engelin etrafından dolanma, geri gitme ve ara hız yoktur (gaz ya açık ya kapalı).
+  `mutex_node` verir. Engelin etrafından dolanma, geri gitme ve ara hız yoktur (gaz ya açık ya kapalı).
 - **LiDAR ile algılama** — RoboSense Helios 32 bulutundan 10 Hz'te DUR / DİKKAT / GÜVENLİ kararı (`engel_node`);
   zemin ayırma, kümeleme, yönlü kutular ve takip ile hareketli nesne ve yol koridoru nesneleri (`nesne_node`).
-- **ZED 2 ile alan algılama** (isteğe bağlı) — seçili alanda yaya / araç görünce durur (`zed_alan_node`).
+- **ZED 2 ile alan algılama** (isteğe bağlı) — seçili alanda yaya görünce durur (`zed_alan_node`).
 - **SLAM kaydı ve harita** — araçta yalnız ham kayıt (LiDAR + ZED IMU); harita masada GLIM ile çıkarılır.
 - **Kontrol Merkezi** (`kontrol_paneli`) — dört sekmeli arayüz: sistemi başlat, sürüşü yönet, kayıt al, harita
   üzerinde rota çiz, araç ayarlarını değiştir.
@@ -83,27 +83,27 @@ flowchart LR
     S -->|/rslidar_points| LK[lokalizasyon_node<br/>rota modu]
     Z[ZED 2] --> ZA[zed_alan_node]
     LK -->|/lokalizasyon/poz| R[rota_takip]
-    R -->|/rota/komut| D[lidar_surus]
+    R -->|/rota/komut| D[mutex_node]
     E -->|/engel/durum| D
     N -->|/nesne/liste<br/>/nesne/odometri| D
     ZA -->|/zed_alan/durum| D
     D -->|/arac/komut| A[eski_seri_node<br/>arac_haberlesme]
     A -->|USB seri| T[Teensy]
-    D -->|/lidar_surus/durum| K[Kontrol Merkezi]
+    D -->|/mutex_node/durum| K[Kontrol Merkezi]
     K -.->|başlatır, ayarlar| D
 ```
 
 RC kumandanın **SWA** anahtarı MANUEL / OTONOM seçimini yapar; seçimi bilgisayar değil Teensy yapar.
 Algılama düğümleri araca komut vermez, sonuçlarını topic olarak yayınlar. Teensy'ye yazan tek düğüm seri
-düğümdür; sürüş yöntemleri yalnız `/arac/komut` yazar. Algoritmalar ROS'tan bağımsız C++ modüllerindedir
+düğümdür; `/arac/komut` yayıncısı `mutex_node` düğümüdür. Algoritmalar ROS'tan bağımsız C++ modüllerindedir
 ([`src/nesne/`](src/algilama/lidar_algilama/src/nesne/)).
 
-### Karar sırası (`lidar_surus`, 20 Hz, ilk tutan kural)
+### Karar sırası (`mutex_node`, 20 Hz, ilk tutan kural)
 
 `BEKLIYOR` (`surus_aktif` false, açılışta hep böyle) → `SURE_DOLDU` → `VERI_YOK` (veri 0.5 sn bayat ya da LiDAR kör) →
-`ROTA_DUR` → `DUR` → `ZED_DUR` → `KALKIS_BEKLE` → `DIKKAT` → `GIDIYOR`. Son ikisi hariç hepsi **fren**.
+`ROTA_DUR` → `DUR` → `ZED_DUR` → `TABELA_DUR` → `KALKIS_BEKLE` → `DIKKAT` → `GIDIYOR`. Son ikisi hariç hepsi **fren**.
 
-- LiDAR kör = fren. ZED kör = ZED yok sayılır. ZED verisi hiç gelmiyorsa (`zed:=true` iken) = fren.
+- LiDAR körse veya seçili ZED körse ya da verisi kesilirse araç frende bekler.
 - `DIKKAT` varsayılanda yavaşlatmaz, yalnız bildirir.
 - `ROTA_DUR`: rota bitti (LiDAR son noktaya 1 m kalınca, kalıcı), konum kayıp, rotadan 5 m saptı, başlangıçta rotaya 5 m'den uzak.
 - Şu an ön tampondan DUR 3.0 m, DİKKAT 5.0 m, koridor 1.95 m, yol boşalınca kalkış beklemesi 2 sn
@@ -165,8 +165,8 @@ sürer — ve en iyisi yarışmada kullanılır. Bu yüzden çalışma alanı ik
 
 - **Ortak zemin** — herkesin kullandığı, kimsenin kendine göre değiştirmediği parçalar: sensör
   sürücüleri, araca komut katmanı, ortak mesajlar, algılama paketleri, geliştirme araçları.
-- **Sürüş yöntemleri** — her biri ayrı bir paket. Sensörlerden ve algılamadan istediğini okur, araca
-  komutu ortak bir topic'e yazar. Araç hangi yöntemin sürdüğünü bilmez; yöntemler aynı kayıt üzerinde
+- **Sürüş yöntemleri** — her biri ayrı bir paket. Sensörlerden ve algılamadan istediğini okur ve
+  sürüş isteğini karar düğümüne iletir. Araç hangi yöntemin sürdüğünü bilmez; yöntemler aynı kayıt üzerinde
   oynatılıp karşılaştırılabilir.
 
 ---
@@ -182,9 +182,10 @@ katmana ne konacağını anlatan kısa bir README var.
 | [`ortak/robotaksi_baslat`](src/ortak/robotaksi_baslat/) | ROS ortamı, Fast DDS ayarı, `arac_olculeri.yaml`, `lidar_surucu.yaml`, `lidar_yon_ayari` |
 | [`surucular/`](src/surucular/) | `rslidar_sdk`, `rslidar_msg` (dış depo, git'te yok) + [`yamalar/`](src/surucular/yamalar/) |
 | [`algilama/lidar_algilama`](src/algilama/lidar_algilama/README.md) | `engel_node` (DUR / DİKKAT / GÜVENLİ), `nesne_node` (nesneler, odometri) |
-| [`algilama/zed_algilama`](src/algilama/zed_algilama/README.md) | `zed_alan_node`: seçili alanda yaya / araç; kör kamera tespiti |
+| [`algilama/zed_algilama`](src/algilama/zed_algilama/README.md) | `zed_alan_node`: seçili alanda yaya; kör kamera tespiti |
 | [`arac/arac_haberlesme`](src/arac/arac_haberlesme/README.md) | `eski_seri_node` (varsayılan, tek byte firmware), `serial_comm_node` (5 byte firmware), `gamepad_node` |
-| [`surus/lidar_surus`](src/surus/lidar_surus/README.md) | Karar düğümü (gaz / fren) ve ana launch |
+| [`surus/lidar_surus`](src/surus/lidar_surus/README.md) | Algılama, karar ve seri sürücü için ortak launch |
+| [`surus/surus_karar`](src/surus/surus_karar/README.md) | Nihai otonom direksiyon, gaz ve fren kararı (`mutex_node`) |
 | [`surus/rota_surus`](src/surus/rota_surus/README.md) | `lokalizasyon_node` (NDT), `rota_takip` (pure pursuit), `harita_hazirla` |
 | [`araclar/slam_kayit`](src/araclar/slam_kayit/README.md) | Ham SLAM kaydı, GLIM ayarları |
 | [`araclar/kontrol_paneli`](src/araclar/kontrol_paneli/README.md) | **Güncel arayüz** (Python, PyQt5), 4 sekme |
@@ -325,11 +326,11 @@ olunca kumandada **SWA → OTONOM** → **Sürüşü başlat**. Acil durumda kum
 Ayrıntılar: [`kontrol_paneli`](src/araclar/kontrol_paneli/README.md), araç başında kullanım:
 [`.md/nasil_calisir.md`](.md/nasil_calisir.md).
 
-Terminalden aracı LiDAR ile sürmek (sürücü + algılama + Teensy + `lidar_surus`; araç açılışta frende):
+Terminalden aracı LiDAR ile sürmek (sürücü + algılama + Teensy + `mutex_node`; araç açılışta frende):
 
 ```bash
 ros2 launch lidar_surus lidar_surus.launch.py kumanda:=false zed:=false
-ros2 param set /lidar_surus surus_aktif true    # kalk  (false: fren)
+ros2 param set /mutex_node surus_aktif true    # kalk  (false: fren)
 ```
 
 `kumanda:=false` bu araçta her zaman yazılır; ZED takılı değilse `zed:=false` da yazılır (yoksa araç
@@ -363,16 +364,15 @@ Ayrıntılar: [`slam_kayit`](src/araclar/slam_kayit/README.md), [`rota_surus`](s
 
 ## 🧭 Kendi sürüş yönteminizi ekleme
 
-1. `src/surus/` altında yönteminizi anlatan bir adla paket açın (ör. `lidar_surus`, `kamera_surus`):
+1. `src/surus/` altında yönteminizi anlatan bir adla paket açın (ör. `kamera_surus`):
 
    ```bash
    cd ~/robotaksi_ws/src/surus
-   ros2 pkg create --build-type ament_cmake lidar_surus --dependencies rclcpp robotaksi_msgs
+   ros2 pkg create --build-type ament_cmake kamera_surus --dependencies rclcpp robotaksi_msgs
    ```
 
 2. Sensörlerden ve algılama paketlerinden istediğiniz topic'leri okuyun (aşağıdaki tablo).
-3. Araca komutu `/arac/komut` ([`AracKomutu`](src/ortak/robotaksi_msgs/msg/AracKomutu.msg)) topic'ine
-   **sürekli** (≥ 10 Hz) yazın; 0.3 sn yazmazsanız araç fren yapar. Örnek: [`lidar_surus`](src/surus/lidar_surus/).
+3. Yöntemin direksiyon ve durma isteğini karar düğümüne bağlayın. Mevcut örnek `rota_takip` → `/rota/komut` → `mutex_node` zinciridir. Etkin girdinin zaman aşımını [surus_karar](src/surus/surus_karar/README.md) denetler.
 4. `ortak/`, `surucular/`, `arac/` paketlerinde değişiklik gerekiyorsa ekiple konuşun — bunlar herkesin
    yöntemini etkiler.
 
@@ -388,15 +388,15 @@ Sürüş yöntemlerinin okuyabileceği / yazacağı topic'ler. Ayrıntılı alan
 | `/engel/durum` | [`robotaksi_msgs/EngelDurumu`](src/ortak/robotaksi_msgs/msg/EngelDurumu.msg) | `engel_node` | En yakın engelin bölgesi (`GUVENLI` / `DIKKAT` / `DUR`), mesafesi, `kor`. **Sürüş komutu değildir** |
 | `/nesne/liste` | [`robotaksi_msgs/NesneDizisi`](src/ortak/robotaksi_msgs/msg/NesneDizisi.msg) | `nesne_node` | Hareketli nesneler + yol koridorundaki engeller: kutu, mesafe, etiket, hız, çarpışma süresi |
 | `/nesne/odometri` | `nav_msgs/Odometry` | `nesne_node` | Aracın LiDAR taramalarından bulunan hareketi |
-| `/zed_alan/durum` | `robotaksi_msgs/KameraAlanDurumu` | `zed_alan_node` | ZED alanında yaya / araç var mı |
+| `/zed_alan/durum` | `robotaksi_msgs/KameraAlanDurumu` | `zed_alan_node` | ZED alanında yaya var mı |
 | `/lokalizasyon/poz`, `/lokalizasyon/durum` | `PoseStamped` (`harita`), `String` | `lokalizasyon_node` | Haritadaki konum (rota modu). TF `harita → rslidar` |
 | `/rota/komut`, `/rota/durum` | `robotaksi_msgs/RotaKomutu` (sola +), `String` | `rota_takip` | Rota takibinden direksiyon isteği |
-| `/arac/komut` | [`robotaksi_msgs/AracKomutu`](src/ortak/robotaksi_msgs/msg/AracKomutu.msg) | sürüş yöntemi | Araca komut: direksiyon (25–165), gaz, fren. ≥ 10 Hz yayınlanmalı, 0.3 sn gelmezse fren |
+| `/arac/komut` | [`robotaksi_msgs/AracKomutu`](src/ortak/robotaksi_msgs/msg/AracKomutu.msg) | `mutex_node` | Araca komut: direksiyon (25–165), gaz, fren. ≥ 10 Hz yayınlanmalı, 0.3 sn gelmezse fren |
 | `/arac/gonderilen` | `robotaksi_msgs/AracKomutu` | seri düğüm | Teensy'ye gerçekten giden komut |
-| `/lidar_surus/durum` | `std_msgs/String` | `lidar_surus` | `AD` ya da `AD: sebep` biçiminde karar |
+| `/mutex_node/durum` | `std_msgs/String` | `mutex_node` | `AD` ya da `AD: sebep` biçiminde karar |
 
 Eksenler (LiDAR çerçevesi `rslidar`): **x ileri, y sol, z yukarı**, metre; mesajlardaki açılar radyandır.
-Algılama ve `lidar_surus` mesafeleri LiDAR'dan, Araç Ayarları ve arayüzdeki engel mesafesi ön tampondan ölçülür.
+Algılama ve `mutex_node` mesafeleri LiDAR'dan, Araç Ayarları ve arayüzdeki engel mesafesi ön tampondan ölçülür.
 
 ---
 
@@ -415,7 +415,7 @@ robotaksi_ws/
     ├── surucular/                   # rslidar_sdk, rslidar_msg (dış depo), yamalar/
     ├── arac/                        # arac_haberlesme (Teensy)
     ├── algilama/                    # lidar_algilama, zed_algilama
-    ├── surus/                       # lidar_surus, rota_surus
+    ├── surus/                       # surus_karar, lidar_surus, rota_surus
     └── araclar/                     # kontrol_paneli, slam_kayit
 ```
 

@@ -23,6 +23,15 @@ class Ayar:
 
 
 AYARLAR = [
+    Ayar("tabela_izleme_mesafesi", "Tabelayı izlemeye başla", "m", 0.3, 35.0, 0.5, 1, 35.0,
+         "ZED’in ölçtüğü en yakın tabela bu mesafeye girince sürüş kararında gösterilir.",
+         "İzleme mesafesi büyüdükçe sürücü tabelayı karar şeridinde daha erken görür."),
+    Ayar("tabela_dur_mesafesi", "Tabelada fren mesafesi", "m", 0.3, 35.0, 0.1, 1, 3.0,
+         "Herhangi bir tabela ZED kameraya bu kadar yaklaştığında fren istenir.",
+         "Büyütünce tabela daha uzaktayken fren istenir."),
+    Ayar("tabela_kalkis_bekleme", "Tabela sonrası bekleme", "sn", 0.1, 35.0, 0.1, 1, 2.0,
+         "Durduran tabela kaybolduktan sonra kamera bu süre boyunca güncel kare göndermeli.",
+         "Yeni bir yakın tabela doğrulanırsa bekleme yeniden başlar."),
     Ayar("durma_boslugu", "Durma mesafesi", "m", 1.0, 10.0, 0.1, 2, 3.0,
          "Engel ya da yaya ön tampona bu kadar yaklaşınca araç durur (fren).",
          "Büyütünce araç engelden daha uzakta durur; küçültünce engele daha çok yaklaşır."),
@@ -43,6 +52,8 @@ def alt_sinir(a, olculer, yeni):
     """Diğer değerlere bağlı alt sınır (dikkat ≥ durma + 0.5, koridor ≥ araç genişliği)."""
     if a.anahtar == "dikkat_boslugu":
         return max(a.alt, yeni["durma_boslugu"] + 0.5)
+    if a.anahtar == "tabela_izleme_mesafesi":
+        return max(a.alt, yeni["tabela_dur_mesafesi"])
     if a.anahtar == KORIDOR:
         return max(a.alt, 2.0 * max(olculer.get("lidar_sol_kenar", 0.0), olculer.get("lidar_sag_kenar", 0.0)))
     return a.alt

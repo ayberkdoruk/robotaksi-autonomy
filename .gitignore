@@ -17,3 +17,6 @@ graphify-out/
 # LiDAR kayıtları depoya girmez (büyük dosyalar)
 *.mcap
 *.db3
+
+# Tabela eğitim veri seti (büyük dosyalar)
+tabela_veri/

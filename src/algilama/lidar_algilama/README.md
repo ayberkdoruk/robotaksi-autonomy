@@ -3,11 +3,11 @@
 # 🚧 lidar_algilama — LiDAR ile Engel ve Nesne Algılama
 
 **RoboSense Helios 32** nokta bulutundan gerçek zamanlı **DUR / DİKKAT / GÜVENLİ** kararı,
-3B nesne kutuları, mesafe, kaba etiket (yaya adayı / yapı / engel) ve nesne takibi.
+3B nesne kutuları, mesafe, kaba etiket (yapı / engel) ve nesne takibi.
 
 <img src="../../../docs/images/rviz_nesneler.png" alt="RViz: nesne kutuları, mesafeler, yelpaze ve karar" width="100%">
 
-<sub>Gerçek LiDAR kaydı, RViz. <b>Turuncu</b>: engel kutuları · <b>mavi</b>: yaya adayı ·
+<sub>Gerçek LiDAR kaydı, RViz. <b>Turuncu</b>: engel kutuları · eski kayıtta mavi kutular da güncel sürümde engel olarak gösterilir ·
 <b>sarı yelpaze</b>: uyarı alanı (kırmızı yay = DUR sınırı) · <b>açık mavi</b>: kutulama alanı.
 Her kutunun üstünde takip numarası, etiket ve mesafe yazar.</sub>
 
@@ -41,7 +41,7 @@ Arayüz [`kontrol_paneli`](../../araclar/kontrol_paneli/README.md) paketindedir.
   beklenen yükseklikle **karşılaştırır**: tutmazsa uyarır (LiDAR oynamış / yanlış profil).
 - Kalan noktaları **kümeleyip** nesnelere ayırır (uzaktaki nesneler için mesafeye göre büyüyen tolerans).
 - Her nesneyi **yönlü 3B kutu** içine alır, LiDAR'a en yakın noktasının **yatay mesafesini** ölçer.
-- Kutunun şekline göre kaba etiket verir: **yaya adayı**, **yapı** (duvar vb.), **engel**.
+- Kutunun şekline göre kaba etiket verir: **yapı** (duvar vb.), **engel**.
 - **Sadece hareket eden nesneleri** (yaya, araç) ve aracın önündeki **yol koridorundaki** her şeyi
   (duran engel dahil) gösterir; duvar, park etmiş araç gibi duranları gizler.
 - Araç giderken kendi hareketini **LiDAR taramalarından** bulur (odometri/IMU gerekmez) ve çıkarır:
@@ -63,7 +63,7 @@ flowchart LR
     S -->|/rslidar_points<br/>PointCloud2, 10 Hz| E[engel_node]
     S -->|/rslidar_points| N[nesne_node]
 
-    E -->|/engel/durum<br/>EngelDurumu| P[lidar_surus<br/>kontrol_paneli]
+    E -->|/engel/durum<br/>EngelDurumu| P[mutex_node<br/>kontrol_paneli]
     E -->|/engel/gorsel<br/>/engel/filtrelenmis_noktalar| R[RViz]
     N -->|/nesne/gorsel<br/>/nesne/kumeler<br/>/nesne/dinamik_noktalar| R
     N -->|/nesne/liste<br/>NesneDizisi<br/>/nesne/odometri| F[Başka node'lar<br/>ör. kamera füzyonu]
@@ -95,7 +95,7 @@ nokta bulutu → kutulama alanı + gövde kutusu + voxel seyreltme
              → hareketli noktalar: şu anki yeri 0.3 / 0.7 / 1.0 sn önce BOŞ görülmüş mü? (görünürlük testi)
              → kümeleme (yatay + mesafeye göre büyüyen dikey tolerans); duvara yapışık yaya ayrılır
              → yönlü kutu + en yakın nokta mesafesi + tepe yüksekliği + yol koridorunda mı
-             → kaba etiket (yaya_adayi / yapi / engel)
+             → kaba etiket (yapi / engel)
              → takip YERE GÖRE (numara, hız, kutu yumuşatma, son 3 turun 2'sinde kanıt → hareketli)
              → (sadece_dinamik açıksa) sadece hareketliler + yol koridorundakiler kalır
              → araca göre yaklaşma hızı ve çarpışma süresi
@@ -171,8 +171,7 @@ ileri; direksiyon açısı gelince eğilebilir.
 Yani montajdan sonra her seferinde ölçüm yapmak gerekmez: `zemin_z` bir kez (araca takınca) yazılır,
 her açılışta kendiliğinden doğrulanır.
 
-> ⚠️ Etiketler **kural tabanlıdır ve kabadır**. "Yaya adayı" kesin bir yaya kararı değildir;
-> kutunun boyutuna ve tepe yüksekliğine bakılarak verilen bir tahmindir.
+Yaya sınıfını ZED belirler. LiDAR insan boyundaki kümeleri de engel olarak izler.
 
 ---
 
@@ -267,9 +266,7 @@ Varsayılanlar **masa** düzenine göredir (LiDAR masada, zemin ~0.81 m aşağı
 | Kümeleme | `kume_yatay_tol` | `0.35` | Aynı nesne için en fazla yatay aralık (m) |
 | | `kume_dikey_taban` / `kume_dikey_artis` | `0.25` / `0.04` | Dikey eşik = taban + artış × mesafe |
 | | `kume_min_nokta` / `kume_max_nokta` | `5` / `20000` | Küme boyut sınırları |
-| Etiket | `yaya_min_tepe` / `yaya_max_tepe` | `1.0` / `2.1` | Yaya adayı: tepe noktası zeminden bu aralıkta |
-| | `yaya_max_uzunluk` / `yaya_max_genislik` | `1.2` / `1.0` | …ve taban en fazla bu boyutta |
-| | `yapi_min_uzunluk` / `yapi_max_genislik` | `2.5` / `0.5` | Yapı: uzun ve ince |
+| Etiket | `yapi_min_uzunluk` / `yapi_max_genislik` | `2.5` / `0.5` | Yapı: uzun ve ince |
 | | `yapi_kesin_uzunluk` | `6.0` | …ya da bundan uzun her şey |
 | Takip | `takip_kapi` | `1.0` | Bir turda en fazla bu kadar yer değiştirebilir (m, yere göre) |
 | | `takip_dogrulama` | `3` | Yeni nesne bu kadar tur üst üste görülünce numara alır |
@@ -352,7 +349,7 @@ Engel yoksa `mesafe` `+inf`'tir, böylece `mesafe < esik` gibi bir kontrol yanl�
 
 ```
 uint32 id                          # takip numarası
-string etiket                      # "yaya_adayi" | "yapi" | "engel"
+string etiket                      # "yapi" | "engel"
 float32 guven                      # 0..1, kural tabanlı güven puanı
 
 geometry_msgs/Point merkez         # kutunun merkezi
@@ -413,7 +410,6 @@ Varsayılan değerler LiDAR masadayken ölçüldü. Araca takarken en az şunlar
 | Sürekli DUR | `z_min` zemine çok yakın, ya da `min_mesafe` aracın/masanın kendisini içine alıyor |
 | Duran nesneler "hareketli" görünüyor | RViz'de "Hareketli noktalar"ı açın. Araç giderken çoksa terminalde `(TAHMIN)` var mı bakın (odometri tutmuyor). Az ise `dinamik_pay`'ı büyütün (0.5) ya da `dinamik_oran`'ı artırın |
 | Yayalar geç görünüyor / hiç görünmüyor | `dinamik_oran`'ı (0.2) ya da `dinamik_min_nokta`'yı azaltın; LiDAR'dan doğrudan uzaklaşan yaya yakalanmaz (bkz. "Hareketli nesne nasıl ayırt edilir?") |
-| Duvarlar YAYA?, insanlar ENGEL | Zemin yanlış yerde (ör. masa yüzeyi). Nesne kartındaki zemin satırına / `ros2 topic echo /nesne/zemin_durumu` çıktısına bakın |
 | Küçük cisimler kaçıyor | `min_nokta_sayisi`'nı azaltın |
 | Toz/yağmurda yanlış DUR | `min_nokta_sayisi`'nı artırın (20–30) |
 | Ondalıklı parametrede "tip uyuşmuyor" | YAML'da `90` yerine `90.0` yazın |

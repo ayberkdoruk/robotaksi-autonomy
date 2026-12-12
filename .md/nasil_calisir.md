@@ -20,7 +20,7 @@ ros2 launch lidar_surus lidar_surus.launch.py kumanda:=false               # ZED
 ```
 
 Bu tek komut şunları açar: LiDAR sürücüsü, algılama (`engel_node`, `nesne_node`), varsa ZED,
-Teensy bağlantısı, karar düğümü (`lidar_surus`) ve RViz. Terminalde şu satırları gör:
+Teensy bağlantısı, karar düğümü (`mutex_node`) ve RViz. Terminalde şu satırları gör:
 
 | Satır | Anlamı |
 |---|---|
@@ -46,7 +46,7 @@ Bu satır, aracın ileri vitese alındığını gösterir. Araç hâlâ frendedi
 ### Terminal 2: otonom sürüşü başlat
 
 ```bash
-ros2 param set /lidar_surus surus_aktif true
+ros2 param set /mutex_node surus_aktif true
 ```
 
 Araç 2 sn bekler. Yol boşsa Terminal 1'de `-> Teensy GAZ (201)` çıkar ve araç **ileri**
@@ -60,7 +60,7 @@ gider:
 | Nasıl | Ne olur |
 |---|---|
 | Kumandada **SWA → MANUEL** (acil durumda bunu yap) | Araç hemen kumandaya geçer, kumandayla fren yap |
-| Terminal 2: `ros2 param set /lidar_surus surus_aktif false` | Bilgisayar fren gönderir, araç durur |
+| Terminal 2: `ros2 param set /mutex_node surus_aktif false` | Bilgisayar fren gönderir, araç durur |
 | Terminal 1: Ctrl+C | Sistem kapanır, kapanırken fren + düz direksiyon gönderir |
 
 **Yeniden sürmek için:** SWA → MANUEL → OTONOM, sonra `surus_aktif true`.
@@ -79,7 +79,7 @@ gider:
 ### Terminal 3 (isteğe bağlı): izle ya da kayıt al
 
 ```bash
-ros2 topic echo /lidar_surus/durum std_msgs/msg/String           # karar + sebep, satır satır
+ros2 topic echo /mutex_node/durum std_msgs/msg/String           # karar + sebep, satır satır
 ros2 topic echo /arac/gonderilen robotaksi_msgs/msg/AracKomutu   # Teensy'ye giden gaz / fren / direksiyon
 ```
 
@@ -89,7 +89,7 @@ Sürerken kayıt almak için (sonra masada oynatıp ayar yaparız):
 K=~/robotaksi_kayitlar/$(date +%F_%H-%M-%S)_surus
 ros2 bag record -s mcap --storage-preset-profile zstd_fast -o $K \
   /rslidar_points /engel/durum /nesne/liste /nesne/odometri \
-  /lidar_surus/durum /arac/komut /arac/gonderilen
+  /mutex_node/durum /arac/komut /arac/gonderilen
 # ZED açıksa sona ekle: /zed_alan/durum
 ```
 
@@ -97,7 +97,7 @@ Kaydı bitirmek için Ctrl+C yap ve `Recording stopped` yazana kadar bekle. Sonr
 açıkken ayarları da kaydet:
 
 ```bash
-ros2 param dump /lidar_surus > $K/lidar_surus_param.yaml
+ros2 param dump /mutex_node > $K/mutex_param.yaml
 ```
 
 Kayıt dakikada ~450 MB yer tutar. Kısa kayıtlar al, boş yeri `df -h ~` ile kontrol et.
@@ -132,7 +132,7 @@ RoboSense Helios 32 ──Ethernet──► rslidar_sdk ──/rslidar_points─
                                                                  └─► nesne_node ──/nesne/liste──┤
 ZED 2 ──USB 3──► zed_wrapper ──► zed_alan ──/zed_alan/durum (varsa)────────────────────────────┤
                                                                                                 ▼
-                                                                                           lidar_surus
+                                                                                           mutex_node
                                                                                                 │ /arac/komut
 RadioLink T8FB ~~RC~~► alıcı ──► Teensy ◄──USB, tek byte── serial_comm_node (eski_seri) ◄───────┘
 (SWA = manuel / otonom)
@@ -143,8 +143,8 @@ RadioLink T8FB ~~RC~~► alıcı ──► Teensy ◄──USB, tek byte── s
 | `rslidar_sdk` | LiDAR sürücüsü. Saniyede 10 kez 360° nokta bulutu verir |
 | `engel_node` | Önümdeki koridorda bir şey var mı? Kararı GÜVENLİ / DİKKAT / DUR |
 | `nesne_node` | Nesneleri tek tek bulur ve takip eder. Yol koridorundaki ve hareket eden nesneleri bildirir |
-| `zed_alan` | ZED görüntüsünde, seçilen alanda yaya / araç var mı (sadece ZED takılıysa) |
-| `lidar_surus` | Karar düğümü: gaz mı fren mi (Bölüm 2) |
+| `zed_alan` | ZED görüntüsünde, seçilen alanda yaya var mı (sadece ZED takılıysa) |
+| `mutex_node` | Karar düğümü: gaz mı fren mi (Bölüm 2) |
 | `serial_comm_node` | Teensy'ye yazan **tek** düğüm (Bölüm 3) |
 
 **Manuel / otonom seçimini bilgisayar değil Teensy yapar.** Teensy kumandanın **SWA (CH7)**
@@ -165,7 +165,7 @@ LiDAR'ın x ekseni aracın önü kabul edilir. Bütün algılama iki alana bakar
   - Zemin, kaputun önü ve dal gibi yüksek şeyler hesaba katılmaz.
 - **`nesne_node`:** nesneleri kümeler, takip eder, hızını ve çarpışma süresini hesaplar.
   - Yol koridorundaki her şeyi ve hareket eden her şeyi bildirir.
-  - "Yaya / engel" etiketi sadece ekranda bilgi içindir. Durma kararını etiket değil mesafe verir.
+  - LiDAR engellerin mesafesini ve çarpışmaya kalan süreyi izler. Yaya etiketini ZED verir.
 - **Kör LiDAR:** önde zemin görünmüyorsa (LiDAR'ın önü kapalı ya da LiDAR kaymışsa) araç
   fren yapar. Ekranda `VERI_YOK: LiDAR kor` yazar.
 
@@ -173,15 +173,15 @@ LiDAR'ın x ekseni aracın önü kabul edilir. Bütün algılama iki alana bakar
 
 ## 2. Karar: gaz mı fren mi
 
-`lidar_surus` saniyede 20 kez karar verir. Tabloda yukarıdan aşağı bakılır, ilk tutan kural
+`mutex_node` saniyede 20 kez karar verir. Tabloda yukarıdan aşağı bakılır, ilk tutan kural
 geçerli olur:
 
 | Durum | Ne zaman | Araca |
 |---|---|---|
 | `BEKLIYOR` | `surus_aktif` false (açılışta böyle) | fren |
-| `VERI_YOK` | LiDAR / algılama / ZED verisi yarım saniyedir gelmiyor ya da LiDAR kör | fren |
+| `VERI_YOK` | LiDAR / algılama / ZED verisi yarım saniyedir gelmiyor ya da etkin sensörlerden biri kör | fren |
 | `DUR` | Engel ya da koridordaki bir nesne çok yakın, ya da ona çarpmaya 2,5 sn'den az kaldı | fren |
-| `ZED_DUR` | LiDAR boş ama ZED alanında **yeni** bir yaya / araç var. 2 sn durur, sonra kalkar | fren |
+| `ZED_DUR` | ZED alanında yaya algılandığı sürece | fren |
 | `KALKIS_BEKLE` | Son DUR'dan ya da `surus_aktif true`'dan beri 2 sn geçmedi | fren |
 | `DIKKAT` | Engel DİKKAT mesafesinde | gaz |
 | `GIDIYOR` | Yol boş | gaz |
@@ -231,7 +231,7 @@ Bu davranışı [`arac_params.yaml`](../src/arac/arac_haberlesme/config/arac_par
 
 | Durum | Ne olur |
 |---|---|
-| `lidar_surus` 0,3 sn komut göndermedi (çöktü, dondu) | Düğüm fren gönderir |
+| `mutex_node` 0,3 sn komut göndermedi (çöktü, dondu) | Düğüm fren gönderir |
 | Terminal 1'de Ctrl+C | Düğüm kapanırken fren + düz direksiyon gönderir |
 | USB koptu | **Firmware'de zaman aşımı yok, son komut sürer.** Hemen SWA → MANUEL |
 
@@ -263,9 +263,9 @@ yeniden açman yeter.
 
 DUR mesafesi LiDAR'dan şöyle hesaplanır: `lidar_on_tampon + durma_boslugu` = 0,60 + 3,0 = 3,6 m.
 
-### 4.2 Sürüş: [`lidar_surus_params.yaml`](../src/surus/lidar_surus/config/lidar_surus_params.yaml)
+### 4.2 Sürüş: [`mutex_params.yaml`](../src/surus/surus_karar/config/mutex_params.yaml)
 
-Çalışırken değiştirmek için `ros2 param set /lidar_surus <ad> <değer>` kullan. Bu yöntem
+Çalışırken değiştirmek için `ros2 param set /mutex_node <ad> <değer>` kullan. Bu yöntem
 kalıcı değildir. Kalıcı olsun istiyorsan değeri dosyaya yaz.
 
 | Ayar | Şu an | Ne yapar |
@@ -275,7 +275,6 @@ kalıcı değildir. Kalıcı olsun istiyorsan değeri dosyaya yaz.
 | `carpisma_suresi_dur` | 2,5 | Yaklaşan nesneye bu kadar saniye kalınca durur |
 | `nesne_dur_mesafesi` | ölçülerden hesaplanır | Koridordaki nesne için DUR mesafesi |
 | `dikkatte_gaz_kes` | false | true yaparsan DİKKAT'te de gaz keser |
-| `zed_bekleme` | 2,0 | ZED yaya gördüğünde kaç saniye durur |
 | `azami_surus_suresi` | 0 (sınırsız) | İstersen saniye cinsinden süre sınırı koyar |
 | `yon_tutma` | `kapali` | `lidar` ya da `imu` (ZED IMU) yapılırsa sapmayı düzeltir. Sahada denenmedi |
 
@@ -323,8 +322,8 @@ ZED takılıysa launch'ı `zed:=false` olmadan aç (en üstteki komut). ZED'in �
 
 | ZED | Araç |
 |---|---|
-| Çalışıyor | LiDAR boşken ZED alanında yeni bir yaya / araç görünce 2 sn durur (`ZED_DUR`) |
-| Kör (çok karanlık / parlak, lens kapalı) | ZED yok sayılır, araç sadece LiDAR'la gider (`ZED KOR`) |
+| Çalışıyor | ZED alanında yaya algılandığı sürece durur (`ZED_DUR`) |
+| Kör (çok karanlık / parlak, lens kapalı) | Frende bekler (`VERI_YOK`) |
 | Koptu / sürücüsü çöktü | **Fren** (`VERI_YOK: /zed_alan/durum gelmiyor`). Kablo sorunluysa `zed:=false` ile sür |
 
 **Açılış:**
@@ -354,7 +353,7 @@ ros2 launch lidar_surus lidar_surus.launch.py surucu:=false zed:=false kuru:=tru
 # Terminal 2
 ros2 bag play ~/robotaksi_kayitlar/<kayıt> --topics /rslidar_points --loop
 # Terminal 3
-ros2 param set /lidar_surus surus_aktif true
+ros2 param set /mutex_node surus_aktif true
 ```
 
 Algılama ve karar kayıttan yeniden hesaplanır. Ayarı masada bul, araçta dene.
@@ -386,7 +385,7 @@ Algılama ve karar kayıttan yeniden hesaplanır. Ayarı masada bul, araçta den
 | `Seri port acilamadi` | Teensy takılı mı (`ls /dev/serial/by-id/`), arkadaşın sistemi açık mı, `dialout` grubunda mısın (`groups`) |
 | `KUMANDA YOK!` | `kumanda:=false` yazmayı unuttun |
 | `ARAC OLCULERI GIRILMEMIS` | `arac_olculeri.yaml` boş (Bölüm 4.1) |
-| `ros2 topic echo` tipi bulamıyor | Tipi yaz: `ros2 topic echo /lidar_surus/durum std_msgs/msg/String` |
+| `ros2 topic echo` tipi bulamıyor | Tipi yaz: `ros2 topic echo /mutex_node/durum std_msgs/msg/String` |
 | Ctrl+C'de kırmızı `process has died ... -2` | Normal kapanış mesajı |
 | Kod değişikliği etkisiz | `colcon build --symlink-install`, sonra yeni terminal aç |
 

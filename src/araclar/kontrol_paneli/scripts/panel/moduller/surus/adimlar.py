@@ -3,6 +3,7 @@ Otonom sürüş başlatma adımları (bağımlılık sırasıyla doğrulama; lau
 Her adım gerçek bir topic'e / düğüme bakar; süre dolarsa neden yazılır.
 """
 
+import importlib.util
 import os
 
 from ament_index_python.packages import PackageNotFoundError, get_package_share_directory
@@ -21,14 +22,34 @@ def _paket(ad):
         return False
 
 
+def _tabela_ortami_var():
+    if importlib.util.find_spec("ultralytics") is not None:
+        return True
+    adaylar = (
+        os.environ.get("TABELA_PYTHON", ""),
+        os.path.expanduser("~/tabela_venv/bin/python"),
+        os.path.expanduser("~/Desktop/tabela_model/.venv/bin/python"),
+        os.path.expanduser("~/yolo26/.venv/bin/python"),
+    )
+    return any(a and os.path.isfile(a) for a in adaylar)
+
+
 def yapilandirma(s, secim):
     """Başlatmadan önce: eksikler (boş liste = başlatılabilir)."""
     eksik = []
-    for paket, gerek in (("lidar_surus", True), ("rota_surus", secim["rota"] is not None),
-                         ("rslidar_sdk", not s.kayittan), ("zed_wrapper", secim["zed"] and not s.kayittan)):
+    zed_gerek = (secim["zed"] or secim["tabela"]) and not s.kayittan
+    for paket, gerek in (("lidar_surus", True), ("surus_karar", True), ("rota_surus", secim["rota"] is not None),
+                         ("tabela_algilama", secim["tabela"]),
+                         ("rslidar_sdk", not s.kayittan), ("zed_wrapper", zed_gerek)):
         if gerek and not _paket(paket):
             eksik.append(f"{paket} bulunamadı" + (" (~/ros2_ws yüklü mü?)" if paket == "zed_wrapper" else
                                                   " (colcon build?)"))
+    if secim["tabela"] and _paket("tabela_algilama"):
+        model = os.path.join(get_package_share_directory("tabela_algilama"), "models", "best.pt")
+        if not os.path.isfile(model):
+            eksik.append(f"Tabela modeli bulunamadı ({model})")
+        if not _tabela_ortami_var():
+            eksik.append("Tabela Python ortamı (ultralytics) bulunamadı (~/Desktop/tabela_model/.venv ya da ~/tabela_venv)")
     if not s.kuru:
         try:
             from robotaksi_baslat import olculer
@@ -72,7 +93,14 @@ def olustur(s, sr, secim):
         if not ros.taze("zed", 2.0):
             return False, ""
         m = ros.son("zed")
-        return True, (f"kör: {m.kor_sebebi} (ZED yok sayılır, sadece LiDAR)" if m.kor else "")
+        return not m.kor, (f"Kamera kör: {m.kor_sebebi}" if m.kor else "")
+
+    def tabela():
+        if not ros.taze("tabela", 2.5):
+            return False, ""
+        m = ros.son("tabela")
+        n = len(m.tabelalar) if m else 0
+        return True, (f"{n} tabela görülüyor" if n else "")
 
     def teensy():
         m = ros.son("baglanti")
@@ -106,11 +134,14 @@ def olustur(s, sr, secim):
         Adim("Algılama (engel + nesne)", algilama, 20, "engel_node / nesne_node veri vermiyor"),
         Adim("ZED kamera", zed, 60, "ZED verisi gelmiyor (kamera takılı mı? USB 3 portunda mı?)",
              atla=not secim["zed"], atla_mesaji="seçilmedi"),
+        Adim("Tabela algılama (ZED)", tabela, 60,
+             "Tabela düğümünden veri gelmiyor (ZED kamerası takılı mı? model yükleniyor olabilir)",
+             atla=not secim["tabela"], atla_mesaji="seçilmedi"),
         Adim("Teensy bağlantısı", teensy, 15, "Teensy bulunamadı (USB takılı mı? başka program portu kullanıyor mu?)",
              atla=s.kuru, atla_mesaji="kuru deneme: Teensy'ye yazılmıyor"),
         Adim("Konum bulundu", konum, 60, "Konum bulunamadı: 'Başlangıç yerini göster' ile aracın yerini haritada işaretle",
              atla=secim["rota"] is None, atla_mesaji="rotasız sürüş"),
-        Adim("Sürüş düğümü", surus, 20, "lidar_surus durum yayınlamıyor"),
+        Adim("Karar düğümü", surus, 20, "mutex_node durum yayınlamıyor"),
         Adim("RViz", rviz, 20, "RViz açılmadı", atla=not secim["rviz"], atla_mesaji="seçilmedi"),
         Adim("Hazır", hazir, 5, "sürüş düğümü cevap vermiyor"),
     ]

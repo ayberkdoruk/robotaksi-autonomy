@@ -1,4 +1,4 @@
-# Bir kameranın (ZED 2) seçilen alanında nesne (yaya / araç) var mı (/zed_alan/durum,
+# Bir kameranın (ZED 2) seçilen alanında yaya var mı (/zed_alan/durum,
 # zed_algilama/zed_alan_node). Alan: kameradan bakınca bir yatay açı aralığı, aracın önündeki
 # koridor ve mesafe aralığı.
 # Bu bir sürüş komutu DEĞİLDİR: ne yapılacağına sürüş yöntemi karar verir.
@@ -7,7 +7,7 @@
 std_msgs/Header header             # ZED nesne listesinin başlığı
 bool nesne_var                     # alanda nesne var mı (onay_suresi / birakma_suresi süzgecinden sonra)
 uint32 nesne_sayisi                # bu karede alandaki nesne sayısı (süzgeçsiz)
-string etiket                      # alandaki en yakın nesne: "yaya" | "arac"; hiç görülmediyse ""
+string etiket                      # alandaki en yakın nesne: "yaya"; hiç görülmediyse ""
 float32 mesafe                     # en yakın nesnenin mesafesi (m; koridor açıksa ileri, kapalıysa yatay); yoksa +inf
 float32 aci                        # en yakın nesnenin yatay açısı (derece, 0 = ileri, + = sol)
 float32 guven                      # en yakın nesnenin ZED güveni (0..100)

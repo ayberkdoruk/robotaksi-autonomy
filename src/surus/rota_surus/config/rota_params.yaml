@@ -32,4 +32,4 @@ rota_takip:
     bitis_mesafesi: 1.0       # m: LiDAR (haritadaki ok) rotanın sonuna bu kadar kalınca FREN, bir daha kalkmaz
     sapma_siniri: 5.0         # m: rotadan bu kadar uzaklaşınca DUR (arka dingilden ölçülür)
     baslangic_siniri: 5.0     # m: başlarken araç rotaya bundan uzaksa kalkmaz (arka dingilden)
-    zaman_asimi: 0.5          # s: konum bu kadar gelmezse DUR
+    zaman_asimi: 0.5          # s: konum veya lokalizasyon durumu bu kadar gelmezse DUR

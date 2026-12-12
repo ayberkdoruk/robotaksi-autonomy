@@ -1,10 +1,10 @@
 # rota_surus: hazır haritada rotada sürüş
 
 Hazır haritada (GLIM çıktısı) waypoint ile çizilen rotayı takip eder. Gaz, fren ve engelde durma
-kararını `lidar_surus` verir (`yon_tutma:=rota`), bu paket sadece direksiyonu belirler.
+kararını `mutex_node` verir (`yon_tutma:=rota`), bu paket sadece direksiyonu belirler.
 
 ```
-LiDAR ─► lokalizasyon_node ─/lokalizasyon/poz─► rota_takip ─/rota/komut─► lidar_surus ─/arac/komut─► Teensy
+LiDAR ─► lokalizasyon_node ─/lokalizasyon/poz─► rota_takip ─/rota/komut─► mutex_node ─/arac/komut─► Teensy
           (NDT, harita.pcd)                     (pure pursuit)            (gaz/fren/engel)
 ```
 
@@ -23,7 +23,7 @@ LiDAR ─► lokalizasyon_node ─/lokalizasyon/poz─► rota_takip ─/rota/ko
 ```bash
 ros2 run rota_surus harita_hazirla ~/robotaksi_haritalar/<kayit>_imu
 ros2 launch rota_surus rota_surus.launch.py harita:=<klasör> rota:=<rota.yaml> [kuru:=true] [baslangic:=x,y,yaw]
-ros2 param set --no-daemon /lidar_surus surus_aktif true
+ros2 param set /mutex_node surus_aktif true
 ```
 Kayıtla masada denemek için `surucu:=false kuru:=true` ver ve `ros2 bag play <kayıt> --topics /rslidar_points`
 ile kaydı oynat.
@@ -35,11 +35,11 @@ ile kaydı oynat.
   (`maks_sicrama`, `maks_donus`, `maks_dikey`, `maks_egim`).
 - Araç rotadan 5 m'den fazla saptı.
 - Başlarken araç rotaya 5 m'den uzak.
-- Engel kuralları da aynen geçerli: `lidar_surus` DUR / VERI_YOK.
+- Engel kuralları da aynen geçerli: `mutex_node` DUR / VERI_YOK.
 
 ## Bilinen sınırlar (2026-11-28)
 - **Ölçülmedi, tahmin:** `config/rota_params.yaml` içindeki dingil mesafesi ve LiDAR–arka dingil
-  mesafesi (1.6 m) ile `lidar_surus`'taki `rota_birim_derece` (2.3 Teensy birimi/derece).
+  mesafesi (1.48 m) ile `mutex_node`'taki `rota_birim_derece` (2.3 Teensy birimi/derece).
   Virajda iç ya da dış tarafa kaçıyorsa bunları düzeltin.
 - **Konum:** 28 Kasım kaydında (harita da aynı kayıttan) `ndt_cozunurluk` 2.0 ile hata %95'inde ileri-geri
   0.13 m, yana 0.09 m, yön 0.4°; KAYIP yok. 1.0 iken konum kayboluyor, ±3 m ve 17° sapıyordu. Başka günün

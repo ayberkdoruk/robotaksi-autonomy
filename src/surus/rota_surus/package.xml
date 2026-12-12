@@ -3,7 +3,7 @@
 <package format="3">
   <name>rota_surus</name>
   <version>0.1.0</version>
-  <description>Rotada sürüş: hazır haritada konum bulma (NDT) + waypoint rotası takibi (pure pursuit); gaz/fren/engel kararı lidar_surus'ta</description>
+  <description>Rotada sürüş: hazır haritada konum bulma (NDT) + waypoint rotası takibi (pure pursuit); gaz/fren/engel kararı mutex_node'da</description>
   <maintainer email="ayberkdoruk.dev@gmail.com">Ayberk Doruk</maintainer>
   <license>Apache-2.0</license>
 

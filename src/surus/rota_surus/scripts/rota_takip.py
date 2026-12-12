@@ -2,7 +2,7 @@
 """Rota takipçisi: haritadaki konuma göre rotanın üzerinde kalmak için direksiyon açısı hesaplar.
 
 Girdi : /lokalizasyon/poz, /lokalizasyon/durum   (lokalizasyon_node)
-Çıktı : /rota/komut  (robotaksi_msgs/RotaKomutu, 20 Hz) -> lidar_surus (yon_tutma:=rota)
+Çıktı : /rota/komut  (robotaksi_msgs/RotaKomutu, 20 Hz) -> mutex_node (yon_tutma:=rota)
         /rota/durum  (std_msgs/String)  "TAKIP kalan 12.3 m sapma 0.2 m" | "BITTI" | ...
         /rota/yol    (nav_msgs/Path, RViz için)
 
@@ -50,6 +50,7 @@ class RotaTakip(Node):
         self.poz = None
         self.poz_zamani = 0.0
         self.lok_durum = ""
+        self.lok_zamani = 0.0
 
         self.komut_pub = self.create_publisher(RotaKomutu, "/rota/komut", 10)
         self.durum_pub = self.create_publisher(String, "/rota/durum", 10)
@@ -94,6 +95,7 @@ class RotaTakip(Node):
 
     def _lok(self, m):
         self.lok_durum = m.data
+        self.lok_zamani = time.monotonic()
 
     def _yayinla(self, derece, dur, sebep, durum):
         k = RotaKomutu()
@@ -107,7 +109,11 @@ class RotaTakip(Node):
         self.durum_pub.publish(s)
 
     def _tur(self):
-        taze = self.poz is not None and time.monotonic() - self.poz_zamani < self.zaman_asimi
+        simdi = time.monotonic()
+        taze = self.poz is not None and simdi - self.poz_zamani < self.zaman_asimi
+        if self.lok_durum and simdi - self.lok_zamani >= self.zaman_asimi:
+            self._yayinla(0.0, True, "lokalizasyon durumu gelmiyor", "KONUM_YOK durum bayat")
+            return
         if not taze or not self.lok_durum.startswith("TAMAM"):
             sebep = "konum yok: " + (self.lok_durum.split(" uygunluk")[0] if self.lok_durum else "lokalizasyon bekleniyor")
             self._yayinla(0.0, True, sebep, "KONUM_YOK " + sebep)

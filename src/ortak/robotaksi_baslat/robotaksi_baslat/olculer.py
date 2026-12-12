@@ -76,15 +76,16 @@ def olculerden_parametreler(o):
 
 
 def surus_parametreleri(o):
-    """lidar_surus parametreleri: nesne DUR / DİKKAT mesafeleri (LiDAR'dan) ve varsa kalkis_bekleme."""
+    """mutex_node parametreleri: nesne DUR / DİKKAT mesafeleri (LiDAR'dan) ve varsa kalkis_bekleme."""
     on = o['lidar_on_tampon']
     dur = on + o.get('durma_boslugu', 2.0)
     p = {
         'nesne_dur_mesafesi': round(dur, 2),
         'nesne_dikkat_mesafesi': round(max(on + o.get('dikkat_boslugu', 4.0), dur + 0.5), 2),
     }
-    if 'kalkis_bekleme' in o:
-        p['kalkis_bekleme'] = round(float(o['kalkis_bekleme']), 2)
+    for ad in ('kalkis_bekleme', 'tabela_izleme_mesafesi', 'tabela_dur_mesafesi', 'tabela_kalkis_bekleme'):
+        if ad in o:
+            p[ad] = round(float(o[ad]), 2)
     return p
 
 

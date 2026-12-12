@@ -2,13 +2,13 @@
 Araç Ayarları: durma / dikkat mesafesi, yol koridoru, yeniden kalkış süresi.
 
   Kaydet                 → arac_olculeri.yaml (bir sonraki sistem başlatmada geçerli)
-  Çalışan sisteme uygula → dosyadaki değerler çalışan engel_node / nesne_node / lidar_surus'a
+  Çalışan sisteme uygula → dosyadaki değerler çalışan engel_node / nesne_node / mutex_node'a
                            canlı gönderilir (sadece sürüş sistemi açık ve araç FRENDEYKEN)
 İkisi de önce eski → yeni değerleri ve etkisini gösterip onay ister.
 """
 
 from python_qt_binding.QtCore import Qt
-from python_qt_binding.QtWidgets import QDoubleSpinBox, QGridLayout, QHBoxLayout, QVBoxLayout, QWidget
+from python_qt_binding.QtWidgets import QDoubleSpinBox, QGridLayout, QHBoxLayout, QScrollArea, QVBoxLayout, QWidget
 from robotaksi_baslat import olculer as olcu_hesabi
 from std_msgs.msg import String
 
@@ -20,7 +20,7 @@ from ...gorunum.on_tuvali import Alan, OnTuvali
 from . import dosya
 from .tanimlar import AYARLAR, KORIDOR, alt_sinir
 
-CANLI_HEDEFLER = ("engel_node", "nesne_node", "lidar_surus")
+CANLI_HEDEFLER = ("engel_node", "nesne_node", "mutex_node")
 
 
 class AyarlarModulu(Modul):
@@ -29,7 +29,7 @@ class AyarlarModulu(Modul):
 
     def __init__(self, s):
         super().__init__(s)
-        s.ros.abone("surus_durum", String, "/lidar_surus/durum")
+        s.ros.abone("surus_durum", String, "/mutex_node/durum")
         self.dosya = dosya.yol()
         self.o = {}               # dosyadaki ölçüler (ham)
         self.kayitli = {}         # dosyadaki 4 değer
@@ -100,7 +100,12 @@ class AyarlarModulu(Modul):
         k.icerik.addWidget(self.durum)
 
         k.icerik.addStretch()
-        dis.addWidget(k)
+        kaydirma = QScrollArea()
+        kaydirma.setWidgetResizable(True)
+        kaydirma.setFixedWidth(k.width() + 20)
+        kaydirma.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        kaydirma.setWidget(k)
+        dis.addWidget(kaydirma)
 
         k2 = Kart("Aracın önü")
         self.on = OnTuvali()
@@ -234,7 +239,7 @@ class AyarlarModulu(Modul):
         gonderilecek = {
             "engel_node": {k: float(engel[k]) for k in olcu_hesabi.CANLI_ENGEL},
             "nesne_node": {k: float(nesne[k]) for k in olcu_hesabi.CANLI_NESNE},
-            "lidar_surus": {k: float(v) for k, v in olcu_hesabi.surus_parametreleri(o).items()},
+            "mutex_node": {k: float(v) for k, v in olcu_hesabi.surus_parametreleri(o).items()},
         }
         satirlar = [(a.ad, f"{self.calisan[a.anahtar]:.{a.ondalik}f} → <b>{self.kayitli[a.anahtar]:.{a.ondalik}f}</b> "
                            f"{a.birim}") for a in AYARLAR if self.calisan and

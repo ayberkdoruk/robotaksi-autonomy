@@ -1,4 +1,4 @@
-"""Rotada sürüş: lidar_surus (algılama + Teensy + gaz/fren/engel kararı, yon_tutma:=rota)
+"""Rotada sürüş: lidar_surus (algılama + Teensy + mutex_node, yon_tutma:=rota)
 + lokalizasyon (hazır haritada konum) + rota_takip (direksiyon).
 
   ros2 launch rota_surus rota_surus.launch.py harita:=<GLIM klasörü> rota:=<rota.yaml>
@@ -8,7 +8,7 @@
   ...  surucu:=false         # kayıt oynatırken (LiDAR sürücüsü açılmaz)
 
 Harita klasöründe harita.pcd olmalı (ros2 run rota_surus harita_hazirla <klasör>).
-Araç açılışta FRENDEDİR. Kalkmak: ros2 param set /lidar_surus surus_aktif true
+Araç açılışta FRENDEDİR. Kalkmak: ros2 param set /mutex_node surus_aktif true
 """
 
 import os
@@ -51,6 +51,7 @@ def _kur(context):
                 'yon_tutma': 'rota',
                 'kumanda': 'false',
                 'zed': LaunchConfiguration('zed').perform(context),
+                'tabela': LaunchConfiguration('tabela').perform(context),
                 'kuru': LaunchConfiguration('kuru').perform(context),
                 'rviz': LaunchConfiguration('rviz').perform(context),
                 'seri': LaunchConfiguration('seri').perform(context),
@@ -76,7 +77,8 @@ def generate_launch_description():
         DeclareLaunchArgument('rota', description='Rota dosyası (YAML, noktalar: [[x, y], ...])'),
         DeclareLaunchArgument('baslangic', default_value='',
                               description='x,y,yaw (yaw radyan); boş: kaydın başlangıcı'),
-        DeclareLaunchArgument('zed', default_value='false'),
+        DeclareLaunchArgument('zed', default_value='true'),
+        DeclareLaunchArgument('tabela', default_value=LaunchConfiguration('zed')),
         DeclareLaunchArgument('kuru', default_value='false', description="true: Teensy'ye yazma"),
         DeclareLaunchArgument('rviz', default_value='false'),
         DeclareLaunchArgument('seri', default_value='eski'),

@@ -32,7 +32,7 @@ def yari_genislik(o):
 
 
 def degerler(o):
-    """Ekranda gösterilen 4 ayar (koridor = toplam genişlik)."""
+    """Ekranda gösterilen ayarlar (koridor = toplam genişlik)."""
     d = {}
     for a in AYARLAR:
         if a.anahtar == KORIDOR:

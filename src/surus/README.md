@@ -1,17 +1,9 @@
-# surus/
+# Sürüş
 
-Sürüş yöntemleri. Ekipte herkes kendi yöntemini **ayrı bir pakette** geliştirir (ör. `lidar_surus`,
-`gps_surus`); en iyisi yarışmada kullanılır.
-
-Kurallar:
-- Yönteminiz sadece kendi paketinin içinde yaşar; `ortak/`, `surucular/`, `arac/` paketlerini
-  değiştirmeniz gerekiyorsa ekiple konuşun.
-- Sensörlerden ve algılama paketlerinden (`algilama/`) istediğiniz topic'i okuyun.
-- Araca komutu `/arac/komut` topic'ine ([`robotaksi_msgs/AracKomutu`](../ortak/robotaksi_msgs/msg/AracKomutu.msg))
-  **sürekli** (≥ 10 Hz) yazın; 0.3 sn yazmazsanız araç fren yapar.
-- Paket adı yöntemi anlatsın, kişiyi değil: `lidar_surus`, `ayberk_surus` değil.
-
-| Paket | Yöntem |
+| Paket | Sorumluluk |
 |---|---|
-| [`lidar_surus`](lidar_surus/README.md) | Düz git, yelpazede engel ya da yol koridorunda nesne (yaya) görünce dur |
-| [`rota_surus`](rota_surus/README.md) | Hazır haritada konum bulma (NDT) ve rota takibi (pure pursuit); gaz / fren kararı yine `lidar_surus`'ta |
+| [surus_karar](surus_karar/README.md) | `mutex_node` etkin algılama ve rota girdilerini değerlendirip `/arac/komut` ve `/mutex_node/durum` yayınlar. |
+| [lidar_surus](lidar_surus/README.md) | Algılama, karar, seri sürücü ve isteğe bağlı RViz için ortak launch. |
+| [rota_surus](rota_surus/README.md) | Haritada konum bulur, rotayı izler ve `/rota/komut` üzerinden direksiyon ve durma isteği yayınlar. |
+
+Yeni bir sürüş yöntemi, karar düğümüne kendi isteğini iletir. Seçili yöntemin verisi kesildiğinde `mutex_node` fren verir. Seri düğüm ayrıca nihai komut akışını izler ve zaman aşımında fren uygular.

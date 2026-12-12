@@ -71,10 +71,6 @@ nesne_node:
     kume_max_nokta: 20000
 
     # --- 4) Etiket (kutu şekline göre kaba tahmin) ---
-    yaya_min_tepe: 1.0      # Yaya adayı: tepe noktası zeminden 1.0 - 2.1 m
-    yaya_max_tepe: 2.1
-    yaya_max_uzunluk: 1.2   #   ve taban en fazla 1.2 x 1.0 m
-    yaya_max_genislik: 1.0
     yapi_min_uzunluk: 2.5   # Yapı (duvar): en az 2.5 m uzun ve en fazla 0.5 m ince
     yapi_max_genislik: 0.5
     yapi_kesin_uzunluk: 6.0 #   ya da 6 m'den uzun her şey

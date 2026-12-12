@@ -1,15 +1,14 @@
-# lidar_surus parametreleri. Hepsi çalışırken değiştirilebilir:
-#   ros2 param set /lidar_surus <ad> <deger>
+# mutex_node sürüş ayarları. Eşikler çalışırken değiştirilebilir:
+#   ros2 param set /mutex_node <ad> <deger>
 # DİKKAT: Ondalıklı parametreleri "3.0" gibi noktalı yazın.
-lidar_surus:
+mutex_node:
   ros__parameters:
-    # Açılışta FREN. Kalkmak için: ros2 param set /lidar_surus surus_aktif true
+    # Açılışta FREN. Kalkmak için: ros2 param set /mutex_node surus_aktif true
     surus_aktif: false
 
     # Düz gitmek için direksiyon (Teensy birimi, 25 sol .. 165 sağ). Teensy'ye
     # yuvarlanmadan gider (eski_seri_node; son değerden 2 birimden az farklıysa eskisi kalır).
     # Araç bir yana çekiyorsa burayı değiştirin (sağa çekiyorsa küçült; en az 2'şer birim).
-    # Kontrol Merkezi > Başlat > "Düz direksiyon" da bu satırı yazar.
     duz_direksiyon: 82        # eskiden 84 yazılıp 82'ye yuvarlanıyordu; araca giden aynı
 
     # Hangi algılama kullanılsın? Kullanılan bir topic veri_zaman_asimi'ndan uzun süre
@@ -22,13 +21,8 @@ lidar_surus:
     # Launch bunu zed:= argümanından verir (varsayılan zed:=true); buradaki değer yok sayılır.
     # ZED alanı (açı / mesafe) zed_algilama/config/zed_alan_params.yaml'da:
     #   ros2 param set /zed_alan gorus_genisligi 40.0
-    # LiDAR önceliklidir: LiDAR önü boş derken ZED alanında yeni bir yaya / araç görünürse araç
-    # zed_bekleme saniye durur, sonra ZED hâlâ görse de kalkar. ZED alanı bir kez boşalana kadar
-    # aynı algı aracı yeniden durdurmaz. LiDAR da görüyorsa LiDAR kuralı geçerli (boşalana kadar dur).
-    # ZED kör ise (karanlık / güneş / lens kapalı) ZED yok sayılır, sadece LiDAR ile gidilir.
-    # LiDAR kör ise (engel_node kor_kontrol: önde zemin görülmüyor) VERI_YOK -> fren.
+    # Alanda yaya varken veya seçili kamera körken araç frende kalır.
     zed_kullan: true
-    zed_bekleme: 2.0          # saniye
 
     # Yol koridorundaki (nesne_node: koridor_genislik x koridor_uzunluk) nesneler için.
     # Mesafeler LiDAR'dan ölçülür. arac_olculeri.yaml doluysa launch nesne_dur_mesafesi ve nesne_dikkat_mesafesi'ni oradan
@@ -57,4 +51,5 @@ lidar_surus:
     yon_tutma: "kapali"
     yon_kazanc: 1.0          # 1 derece sapmada direksiyon kaç birim düzeltilsin
     yon_siniri: 15           # en fazla bu kadar birim düzeltme (direksiyon 82 ± 15)
+    rota_birim_derece: 2.3   # rota takibinde bir teker açısı derecesinin Teensy karşılığı
     imu_topic: "/zed/zed_node/imu/data"

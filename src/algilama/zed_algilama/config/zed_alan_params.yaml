@@ -10,7 +10,7 @@ zed_alan:
     gorus_genisligi: 90.0    # derece, toplam açı. ZED 2'nin yatay görüşü ~110. Koridor açıkken
                              # yakındaki köşeleri kesmesin diye geniş; alanı açıyla daraltmak
                              # isterseniz küçültün
-    # Koridor: aracın önündeki şerit (genişlik 1.25 + iki yanda 0.35 = LiDAR'daki ile aynı).
+    # Koridor: aracın önündeki şerit (genişlik 1.25 + iki yanda 0.35).
     # Nesnenin aracın orta çizgisinden yana uzaklığı bunun yarısından azsa koridorda. 0 = kapalı.
     koridor_genislik: 1.95   # metre
     kamera_sol_kayma: 0.0    # metre: kamera aracın ortasının bu kadar SOLUNDA (sağdaysa eksi)
@@ -18,17 +18,12 @@ zed_alan:
     max_mesafe: 6.0          # bundan uzak nesneler sayılmaz (metre). Uzak yayaya da
                              # durulsun istiyorsanız artırın
 
-    # --- 2) Ne sayılsın? (sınıflar ZED wrapper'ının object_detection.yaml'ında açık olmalı) ---
-    yaya_kullan: true
-    arac_kullan: true
-
-    # --- 3) Yanlış alarm süzgeci (saniye) ---
+    # --- 2) Yanlış alarm süzgeci (saniye) ---
     onay_suresi: 0.2         # alanda bu kadar kesintisiz görülmeden "nesne var" denmez
     birakma_suresi: 0.5      # alan bu kadar boş kalmadan "boş" denmez (kısa kayıplar yutulur)
 
-    # --- 4) Kör kamera (görüntünün ortalama parlaklığı / sapması, 0..255) ---
-    # kor_suresi boyunca bu sınırların dışındaysa ZED "kör" sayılır ve lidar_surus ZED'i yok
-    # sayar (sadece LiDAR). Görüntüde üstte "ZED KOR" yazar; değerler orada görünür.
+    # --- 3) Kör kamera (görüntünün ortalama parlaklığı / sapması, 0..255) ---
+    # kor_suresi boyunca bu sınırların dışındaysa ZED kör sayılır ve sürüş frende bekler. Görüntüde üstte "ZED KOR" yazar; değerler orada görünür.
     kor_karanlik: 25.0       # bundan karanlıksa (gece, lens kapağı)
     kor_parlak: 230.0        # bundan parlaksa (güneşe karşı)
     kor_kontrast: 8.0        # sapma bundan azsa (lens kapalı / buğulu, düz görüntü)

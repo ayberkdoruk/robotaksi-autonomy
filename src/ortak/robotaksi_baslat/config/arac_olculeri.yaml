@@ -40,7 +40,10 @@ lidar_sag_kenar: 0.625   # LiDAR'dan aracın sağ kenarına (1.25 genişlik, LiD
 # --- 2) TERCİHLER (ölçü değil, istersen değiştir) ---
 durma_boslugu: 3.0       # engel / yaya ÖN TAMPONA bu kadar yaklaşınca DUR
 dikkat_boslugu: 5.0      # ön tampona bu kadar yaklaşınca DİKKAT
-yan_pay: 0.35            # yol koridoru aracın iki yanından bu kadar taşar
+yan_pay: 0.875           # yol koridoru aracın iki yanından bu kadar taşar
 zemin_payi: 0.15         # yerden bu yüksekliğin altı engel sayılmaz (zemin, tümsek)
 govde_payi: 0.10         # aracın kendi gövdesinin çevresinde yok sayılan pay
 kalkis_bekleme: 2.0      # saniye: DUR'dan sonra yol bu kadar süre boş kalınca araç yeniden kalkar
+tabela_izleme_mesafesi: 35.0 # bu mesafeden itibaren sürüş kararında tabela takibi gösterilir (m)
+tabela_dur_mesafesi: 3.0     # ZED kameradan ileri mesafe (m), tüm tabela sınıfları
+tabela_kalkis_bekleme: 2.0   # durduran tabela kaybolduktan sonra güncel karelerle bekleme süresi (s)

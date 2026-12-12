@@ -1,0 +1,23 @@
+# tabela_node parametreleri. Çalışırken değiştirilebilir:
+#   ros2 param set /tabela_algilama <ad> <deger>
+# DİKKAT: Ondalıklı parametreleri "0.35" gibi noktalı yazın.
+tabela_algilama:
+  ros__parameters:
+    # Boş bırakılırsa paketin içindeki share/tabela_algilama/models/best.pt kullanılır.
+    model_yolu: ""
+
+    # Algılama eşiği ve hız sınırı
+    guven_esigi: 0.35          # 0..1: bundan düşük güvenli kutular atılır
+    goruntu_boyutu: 640        # YOLO giriş boyutu (imgsz)
+    maks_hz: 12.0              # en fazla bu hızda kare işlenir (0 = her kare)
+    gorsel_hz: 12.0            # /tabela/gorsel çizim hızı (yalnız dinleyen varsa üretilir)
+
+    # Derinlik haritasından tabela mesafesi ölçümü (metre)
+    min_derinlik: 0.3
+    maks_derinlik: 35.0
+
+    # Kamera topic'leri. İleride ikinci bir ZED kamera tabela için ayrıldığında
+    # yalnız bu üç topic'i ikinci kameranın ad alanına (ör. /zed_tabela/zed_node/...) çevirin.
+    goruntu_topic: "/zed/zed_node/rgb/color/rect/image"
+    derinlik_topic: "/zed/zed_node/depth/depth_registered"
+    kamera_bilgi_topic: "/zed/zed_node/rgb/color/rect/camera_info"

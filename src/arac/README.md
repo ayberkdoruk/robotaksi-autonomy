@@ -1,8 +1,7 @@
 # arac/
 
 Araca komut gönderen katman: bilgisayar ile araç arasındaki köprü (geçen sene: `serial_comm_node`
-ile Teensy'ye seri port). Sürüş yöntemleri araca doğrudan değil, bu katmanın dinlediği **ortak komut
-topic'i** üzerinden konuşur; böylece hangi yöntemin sürdüğü araç tarafında fark etmez.
+ile Teensy'ye seri port). Bu katman otonom sürüşte `mutex_node` tarafından yayınlanan komutu dinler.
 
 | Paket | İçerik |
 |---|---|

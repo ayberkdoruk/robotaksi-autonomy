@@ -147,14 +147,6 @@ std::string etiketVer(const Kutu & k, const EtiketAyari & a)
   {
     return ETIKET_YAPI;
   }
-  // Yaya adayı: insan boyunda tepe noktası ve insan genişliğinde taban.
-  // Kutunun yüksekliği yerine TEPE noktasının zeminden yüksekliği kullanılıyor:
-  // bacaklar bir şeyin arkasında kalıp görünmese de doğru çalışır.
-  if (k.tepe_yuksekligi >= a.yaya_min_tepe && k.tepe_yuksekligi <= a.yaya_max_tepe &&
-    k.uzunluk <= a.yaya_max_uzunluk && k.genislik <= a.yaya_max_genislik)
-  {
-    return ETIKET_YAYA;
-  }
   return ETIKET_ENGEL;
 }
 

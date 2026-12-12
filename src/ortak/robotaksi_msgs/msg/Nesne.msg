@@ -2,7 +2,7 @@
 # Tum konumlar LiDAR frame'inde (rslidar): x = ileri, y = sol, z = yukari, metre.
 
 uint32 id                          # takip numarasi (nesne kayboldukca yeniden kullanilmaz)
-string etiket                      # "yaya_adayi" | "yapi" | "engel"  (kaba, kural tabanli)
+string etiket                      # "yapi" | "engel"  (kaba, kural tabanli)
 float32 guven                      # 0..1, kural tabanli guven puani
 
 # merkez / boyut / yon takipte yumusatilir (nesne_node kutu_yumusatma); en_yakin_nokta ve

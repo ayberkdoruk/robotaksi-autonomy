@@ -96,8 +96,7 @@ struct Ayarlar
   double kume_yatay_tol = 0.35, kume_dikey_taban = 0.25, kume_dikey_artis = 0.04;
   int kume_min_nokta = 5, kume_max_nokta = 20000;
   // Etiket
-  double yaya_min_tepe = 1.0, yaya_max_tepe = 2.1, yaya_max_uzunluk = 1.2,
-    yaya_max_genislik = 1.0, yapi_min_uzunluk = 2.5, yapi_max_genislik = 0.5,
+  double yapi_min_uzunluk = 2.5, yapi_max_genislik = 0.5,
     yapi_kesin_uzunluk = 6.0;
   // Takip
   double takip_kapi = 1.0, kutu_yumusatma = 0.7;
@@ -137,10 +136,6 @@ struct Ayarlar
   nesne::EtiketAyari etiket() const
   {
     nesne::EtiketAyari e;
-    e.yaya_min_tepe = static_cast<float>(yaya_min_tepe);
-    e.yaya_max_tepe = static_cast<float>(yaya_max_tepe);
-    e.yaya_max_uzunluk = static_cast<float>(yaya_max_uzunluk);
-    e.yaya_max_genislik = static_cast<float>(yaya_max_genislik);
     e.yapi_min_uzunluk = static_cast<float>(yapi_min_uzunluk);
     e.yapi_max_genislik = static_cast<float>(yapi_max_genislik);
     e.yapi_kesin_uzunluk = static_cast<float>(yapi_kesin_uzunluk);
@@ -218,14 +213,6 @@ const OndalikTanim ONDALIKLAR[] = {
     "Dikey aralik esigi = taban + artis * mesafe (metre)"},
   {"kume_dikey_artis", &Ayarlar::kume_dikey_artis, 0.0, 0.2,
     "Dikey esigin mesafe basina artisi (metre / metre)"},
-  {"yaya_min_tepe", &Ayarlar::yaya_min_tepe, 0.3, 3.0,
-    "Yaya adayi: tepe noktasi zeminden en az (metre)"},
-  {"yaya_max_tepe", &Ayarlar::yaya_max_tepe, 0.5, 3.0,
-    "Yaya adayi: tepe noktasi zeminden en fazla (metre)"},
-  {"yaya_max_uzunluk", &Ayarlar::yaya_max_uzunluk, 0.2, 3.0,
-    "Yaya adayi: kutu uzunlugu en fazla (metre)"},
-  {"yaya_max_genislik", &Ayarlar::yaya_max_genislik, 0.2, 3.0,
-    "Yaya adayi: kutu genisligi en fazla (metre)"},
   {"yapi_min_uzunluk", &Ayarlar::yapi_min_uzunluk, 0.5, 20.0,
     "Yapi: en az bu kadar uzun ve yapi_max_genislik kadar ince (metre)"},
   {"yapi_max_genislik", &Ayarlar::yapi_max_genislik, 0.05, 3.0,
@@ -283,9 +270,6 @@ std::string ayarlariKontrolEt(const Ayarlar & a)
   }
   if (a.kume_min_nokta > a.kume_max_nokta) {
     return "kume_min_nokta, kume_max_nokta'dan buyuk olamaz";
-  }
-  if (a.yaya_min_tepe >= a.yaya_max_tepe) {
-    return "yaya_min_tepe, yaya_max_tepe'den kucuk olmali";
   }
   if (a.yapi_min_uzunluk >= a.yapi_kesin_uzunluk) {
     return "yapi_min_uzunluk, yapi_kesin_uzunluk'tan kucuk olmali";
@@ -1044,10 +1028,8 @@ private:
       n.yol_uzerinde = iz.yol_uzerinde;
       n.hareketli = iz.dinamik;
 
-      // Güven (kural tabanlı): etiket kuralına uyuyor 0.6, hareket eden yaya +0.3,
-      // uzun süredir takipte +0.1
+      // Uzun süredir takip edilen kümeye ek güven verilir.
       double guven = 0.6;
-      if (iz.etiket == nesne::ETIKET_YAYA && iz.dinamik) {guven += 0.3;}
       if (iz.yas >= 10) {guven += 0.1;}
       n.guven = static_cast<float>(std::min(1.0, guven));
 
@@ -1121,17 +1103,15 @@ private:
     return renk(static_cast<float>(r), static_cast<float>(g), static_cast<float>(b));
   }
 
-  // Etiket rengi: yaya adayı mavi, engel turuncu, yapı gri
+  // Etiket rengi: engel turuncu, yapı gri
   static std_msgs::msg::ColorRGBA etiketRengi(const std::string & etiket, float a = 1.0f)
   {
-    if (etiket == nesne::ETIKET_YAYA) {return renk(0.2f, 0.55f, 1.0f, a);}
     if (etiket == nesne::ETIKET_YAPI) {return renk(0.6f, 0.6f, 0.6f, a);}
     return renk(1.0f, 0.55f, 0.0f, a);
   }
 
   static const char * etiketYazisi(const std::string & etiket)
   {
-    if (etiket == nesne::ETIKET_YAYA) {return "YAYA?";}
     if (etiket == nesne::ETIKET_YAPI) {return "YAPI";}
     return "ENGEL";
   }
@@ -1250,7 +1230,7 @@ private:
         dizi.markers.push_back(dolgu);
       }
 
-      // 3) Yazı: "#12 YAYA? 3.4 m" (+ hareketliyse hız; duran nesnenin hızı zaten 0)
+      // 3) Yazı: "#12 ENGEL 3.4 m" (+ hareketliyse hız; duran nesnenin hızı zaten 0)
       const double hiz = std::hypot(n.hiz.x, n.hiz.y);
       Marker yazi = yeni(Marker::TEXT_VIEW_FACING);
       yazi.pose.position = nokta(n.merkez.x, n.merkez.y, ust + 0.3);

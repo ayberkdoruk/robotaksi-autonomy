@@ -65,7 +65,7 @@ class Modul:
 - **Süreçler sekmeden bağımsız.** `Sistem` aynı anda tek profil çalıştırır: `surus`, `slam`, `glim`
   (sürüş ve SLAM aynı LiDAR'ı farklı saat ayarıyla kullanır; GLIM GPU / bellek yoğun).
 - **Nasıl başlatılır sorusunun tek kaynağı launch dosyaları.** Uygulama sadece argüman verir
-  (`zed:=`, `rviz:=`, `kuru:=`, `surucu:=`, `harita:=`, `rota:=`, `ad:=`).
+  (`zed:=`, `tabela:=`, `rviz:=`, `kuru:=`, `surucu:=`, `harita:=`, `rota:=`, `ad:=`).
 - **Durum log yazısından değil topic'ten okunur.** İstisna: SLAM kayıt klasörünün yolu
   (`Kayit: <yol>` satırı; bulunamazsa en yeni klasör).
 - **Bayat veri gösterilmez.** Her gösterge `s.ros.taze(anahtar, sure)` ile bakar; süre geçtiyse "—".
@@ -85,16 +85,17 @@ class Modul:
 | `/engel/durum` | EngelDurumu | engel_node | algılama adımı, kör LiDAR |
 | `/nesne/liste` | NesneDizisi | nesne_node | algılama adımı |
 | `/zed_alan/durum` | KameraAlanDurumu | zed_alan_node | ZED adımı |
+| `/tabela/liste` | TabelaDizisi | tabela_node (`tabela_algilama`) | Tabela algılama adımı ve canlı tabela / mesafe satırı |
 | `/zed/zed_node/imu/data` | Imu | ZED wrapper | SLAM IMU hızı |
 | `/arac/baglanti` | Bool (latched) | eski_seri_node / serial_comm_node | Teensy adımı |
 | `/arac/otonom` | Bool (latched) | eski_seri_node | sürüş onayında SWA uyarısı |
-| `/arac/komut` | AracKomutu | lidar_surus | hesaplanan direksiyon |
+| `/arac/komut` | AracKomutu | mutex_node | hesaplanan direksiyon |
 | `/arac/gonderilen` | AracKomutu | eski_seri_node / serial_comm_node | Teensy'ye giden direksiyon |
-| `/lidar_surus/durum` | String (`AD` / `AD: sebep`) | lidar_surus | karar, sürüş aktif mi |
+| `/mutex_node/durum` | String (`AD` / `AD: sebep`) | mutex_node | karar, sürüş aktif mi |
 | `/lokalizasyon/durum`, `/lokalizasyon/poz` | String, PoseStamped (`harita`) | lokalizasyon_node | konum adımı, haritada araç |
 | `/rota/komut`, `/rota/durum` | RotaKomutu, String | rota_takip | istenen direksiyon açısı ve sebebi, ilerleme |
 | `/initialpose` | PoseWithCovarianceStamped (yayın) | **bu uygulama** | başlangıç yeri |
-| `lidar_surus` param | `surus_aktif`, `nesne_dur/dikkat_mesafesi`, `kalkis_bekleme` | | sürüş, canlı ayar |
+| `mutex_node` param | `surus_aktif`, `nesne_dur/dikkat_mesafesi`, `kalkis_bekleme` | | sürüş, canlı ayar |
 | `engel_node` param | `dur_mesafesi`, `dikkat_mesafesi`, `koridor_genislik`, `gorus_genisligi` | | canlı ayar |
 | `nesne_node` param | `koridor_genislik`, `koridor_uzunluk` | | canlı ayar |
 
@@ -107,6 +108,6 @@ class Modul:
   tahmini derece gösterilmez.
 - "Sadece ZED" SLAM yok (kayıtta görüntü yok, GLIM ve lokalizasyon LiDAR'a dayalı) — ayrı proje.
 - LiDAR tarama açısı ayarı yok: araçta durmayı koridor belirliyor (`engel_node` koridorda açıyı
-  kullanmıyor, `lidar_surus` sadece yol koridorundaki nesnelere bakıyor).
+  kullanmıyor, `mutex_node` sadece yol koridorundaki nesnelere bakıyor).
 - Eski uygulamadan kopyalanıp uyarlanan: süreç yönetimi (`surec.py`), harita okuma / çizimi.
   Eski pakete import bağımlılığı yok; eski paket silinse de bu çalışır.

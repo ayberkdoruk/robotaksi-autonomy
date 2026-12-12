@@ -1,11 +1,12 @@
 """Aracı LiDAR (+ ZED 2) ile sürmek için her şey: LiDAR sürücüsü + engel_node + nesne_node +
-ZED wrapper + zed_alan_node + araç katmanı (serial_comm_node + gamepad_node) + lidar_surus + RViz.
+ZED wrapper + zed_alan_node + araç katmanı (serial_comm_node + gamepad_node) + mutex_node + RViz.
 
   ros2 launch lidar_surus lidar_surus.launch.py                  # araçta, tam sistem
   ros2 launch lidar_surus lidar_surus.launch.py kuru:=true       # Teensy'ye YAZMA (masada)
   ros2 launch lidar_surus lidar_surus.launch.py seri:=5byte      # yeni firmware (varsayılan eski)
   ros2 launch lidar_surus lidar_surus.launch.py kumanda:=false   # kumandasız
   ros2 launch lidar_surus lidar_surus.launch.py zed:=false       # sadece LiDAR (ZED yok)
+  ros2 launch lidar_surus lidar_surus.launch.py tabela:=true     # ZED ile tabela algılama (best.pt)
   ros2 launch lidar_surus lidar_surus.launch.py rviz:=false      # ekransız
   ros2 launch lidar_surus lidar_surus.launch.py surucu:=false    # kayıt (rosbag) oynatırken
                                                                  # (LiDAR ve ZED sürücüsü açılmaz)
@@ -19,8 +20,8 @@ ZED alanı (açı / mesafe): zed_algilama/config/zed_alan_params.yaml, canlı: r
 Araç ölçüleri robotaksi_baslat/config/arac_olculeri.yaml'dan okunur; algılama geometrisi ve
 DUR mesafeleri onlardan hesaplanır. Doldurulmamışsa araçta (kuru:=false) launch açılmaz.
 
-Araç açılışta FRENDEDİR. Kalkmak için:   ros2 param set /lidar_surus surus_aktif true
-Durdurmak için:                          ros2 param set /lidar_surus surus_aktif false
+Araç açılışta FRENDEDİR. Kalkmak için:   ros2 param set /mutex_node surus_aktif true
+Durdurmak için:                          ros2 param set /mutex_node surus_aktif false
 """
 
 import os
@@ -53,7 +54,7 @@ def _kur(context):
     if dolu:
         # nesne mesafesi LiDAR'dan ölçülür; boşluklar ön tampondan (robotaksi_baslat/olculer.py)
         surus_parametreleri = olculer_surus_parametreleri(o)
-        eylemler.append(LogInfo(msg=f'Arac olculeri: {olcu_yolu}  -> lidar_surus '
+        eylemler.append(LogInfo(msg=f'Arac olculeri: {olcu_yolu}  -> mutex_node '
                                     f'{surus_parametreleri}'))
     elif kuru:
         eylemler.append(LogInfo(
@@ -88,23 +89,29 @@ def _kur(context):
             msg='UYARI: algilama:=false -> arac olculeri engel_node / nesne_node\'a '
                 'UYGULANMADI (onlari acan program kendi ayarlarini kullanir).'))
 
-    # --- ZED 2: wrapper (yaya / araç kutuları) + zed_alan_node (seçilen alan) ---
+    # --- ZED 2: wrapper + zed_alan_node (yaya) ve/veya tabela_node (trafik tabelası) ---
     zed = _evet(context, 'zed')
+    tabela = _evet(context, 'tabela')
+    if (zed or tabela) and _evet(context, 'surucu'):
+        try:
+            zed_wrapper = get_package_share_directory('zed_wrapper')
+        except PackageNotFoundError:
+            raise RuntimeError(
+                '\n\n  ZED SURUCUSU (zed_wrapper) BULUNAMADI.\n'
+                '  ~/ros2_ws yuklu degil: source ~/ros2_ws/install/setup.bash\n'
+                '  (robotaksi_ws\'in setup.bash\'inden once). ZED\'siz surmek icin: '
+                'zed:=false tabela:=false\n')
+        zed_args = {'camera_model': LaunchConfiguration('zed_model').perform(context)}
+        if not zed:
+            zed_args['ros_params_override_path'] = os.path.join(
+                get_package_share_directory('tabela_algilama'), 'config',
+                'zed_sadece_goruntu.yaml')
+        eylemler.append(IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(
+                os.path.join(zed_wrapper, 'launch', 'zed_camera.launch.py')),
+            launch_arguments=zed_args.items(),
+        ))
     if zed:
-        if _evet(context, 'surucu'):
-            try:
-                zed_wrapper = get_package_share_directory('zed_wrapper')
-            except PackageNotFoundError:
-                raise RuntimeError(
-                    '\n\n  ZED SURUCUSU (zed_wrapper) BULUNAMADI.\n'
-                    '  ~/ros2_ws yuklu degil: source ~/ros2_ws/install/setup.bash\n'
-                    '  (robotaksi_ws\'in setup.bash\'inden once). ZED\'siz surmek icin: zed:=false\n')
-            eylemler.append(IncludeLaunchDescription(
-                PythonLaunchDescriptionSource(
-                    os.path.join(zed_wrapper, 'launch', 'zed_camera.launch.py')),
-                launch_arguments={
-                    'camera_model': LaunchConfiguration('zed_model').perform(context)}.items(),
-            ))
         eylemler.append(Node(
             package='zed_algilama',
             executable='zed_alan_node',
@@ -112,6 +119,15 @@ def _kur(context):
             output='screen',
             parameters=[os.path.join(get_package_share_directory('zed_algilama'), 'config',
                                      'zed_alan_params.yaml')],
+        ))
+    if tabela:
+        eylemler.append(Node(
+            package='tabela_algilama',
+            executable='tabela_node',
+            name='tabela_algilama',       # yaml'daki en üst anahtarla aynı olmalı
+            output='screen',
+            parameters=[os.path.join(get_package_share_directory('tabela_algilama'), 'config',
+                                     'tabela_params.yaml'), {'canli_kamera': _evet(context, 'surucu')}],
         ))
 
     # --- Araç katmanı ---
@@ -126,12 +142,12 @@ def _kur(context):
 
     # --- Sürüş ---
     eylemler.append(Node(
-        package='lidar_surus',
-        executable='lidar_surus_node',
-        name='lidar_surus',           # yaml'daki en üst anahtarla aynı olmalı
+        package='surus_karar',
+        executable='mutex_node',
+        name='mutex_node',           # yaml'daki en üst anahtarla aynı olmalı
         output='screen',
-        parameters=[os.path.join(surus, 'config', 'lidar_surus_params.yaml'),
-                    surus_parametreleri, {'zed_kullan': zed}] + (
+        parameters=[os.path.join(get_package_share_directory('surus_karar'), 'config', 'mutex_params.yaml'),
+                    surus_parametreleri, {'zed_kullan': zed, 'tabela_kullan': tabela}] + (
                         [{'yon_tutma': LaunchConfiguration('yon_tutma').perform(context)}]
                         if LaunchConfiguration('yon_tutma').perform(context) else []),
     ))
@@ -155,7 +171,9 @@ def generate_launch_description():
         DeclareLaunchArgument('surucu', default_value='true',
                               description='LiDAR ve ZED surucusunu ac (rosbag oynatirken false)'),
         DeclareLaunchArgument('zed', default_value='true',
-                              description='ZED 2 ile yaya / arac algila (false: sadece LiDAR)'),
+                              description='ZED 2 ile yaya algila (false: sadece LiDAR)'),
+        DeclareLaunchArgument('tabela', default_value=LaunchConfiguration('zed'),
+                              description='ZED ile trafik tabelasi algila (best.pt -> /tabela/liste)'),
         DeclareLaunchArgument('zed_model', default_value='zed2',
                               description='ZED kamera modeli (zed_wrapper camera_model)'),
         DeclareLaunchArgument('rviz', default_value='true',

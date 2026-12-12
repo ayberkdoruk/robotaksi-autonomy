@@ -4,7 +4,7 @@ Aracın sistemlerini tek pencereden, terminal açmadan yönetmek için. Dört se
 
 | Sekme | Ne yapılır |
 |---|---|
-| **Otonom Sürüş** | Rotasız (düz git, engelde dur) ya da rota ile sürüş. Bileşen seçimi (ZED, RViz), sistemi başlat / kapat, başlatma adımlarını izle, sürüşü başlat / frene al, karar ve direksiyon |
+| **Otonom Sürüş** | Rotasız (düz git, engelde dur) ya da rota ile sürüş. Bileşen seçimi (ZED yaya, ZED tabela algılama, RViz), sistemi başlat / kapat, başlatma adımlarını izle, sürüşü başlat / frene al, canlı tabela/mesafe, karar ve direksiyon |
 | **SLAM Kayıt** | ZED + LiDAR ya da sadece LiDAR ile ham kayıt (araç kumandayla sürülür). Kayıt bitince diske düzgün yazıldığı doğrulanır |
 | **Rota Planlayıcı** | Kayıtların haritaları, haritada rota çizme / kaydetme / silme. Haritası olmayan kayıt için "Haritayı çıkar" (masada, GLIM) |
 | **Araç Ayarları** | Durma / dikkat mesafesi, yol koridoru, yeniden kalkış süresi. Kaydet ve çalışan sisteme uygula ayrı |

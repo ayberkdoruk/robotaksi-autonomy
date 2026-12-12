@@ -1,7 +1,6 @@
 # arac_haberlesme
 
-Bilgisayar ile araç (Teensy) arasındaki köprü. Teensy'ye yazan **tek** düğüm buradadır; sürüş
-yöntemleri araca doğrudan değil, `/arac/komut` topic'i üzerinden konuşur.
+Bilgisayar ile araç (Teensy) arasındaki köprü. Teensy'ye yazan **tek** düğüm buradadır. Otonom komutları `mutex_node` üzerinden alır.
 
 | Düğüm | Ne yapar |
 |---|---|
@@ -36,7 +35,7 @@ histerezis kullanır (son gönderilenden 2 birimden az farklıysa eskisi kalır)
 
 | Topic | Tip | Yön |
 |---|---|---|
-| `/arac/komut` | `robotaksi_msgs/AracKomutu` | girdi: sürüş yönteminin komutu (≥ 10 Hz) |
+| `/arac/komut` | `robotaksi_msgs/AracKomutu` | girdi: mutex_node kararı (≥ 10 Hz) |
 | `/gamepad/state` | `std_msgs/Int32MultiArray` | girdi: `[direksiyon, gaz, fren, geri, otonom, acil]` |
 | `/arac/gonderilen` | `robotaksi_msgs/AracKomutu` | çıktı: Teensy'ye gerçekten giden (50 Hz), `kaynak` = `manuel` / `otonom` / `fren:<sebep>` |
 | `/arac/surus_modu` | `std_msgs/Int32` | çıktı: 0 paket yok, 1 manuel, 2 otonom, 3 güvenlik freni |

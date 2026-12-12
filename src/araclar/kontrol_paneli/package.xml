@@ -23,9 +23,11 @@
   <exec_depend>robotaksi_baslat</exec_depend>
 
   <!-- Arayüzün başlattığı sistemler -->
+  <exec_depend>surus_karar</exec_depend>
   <exec_depend>lidar_surus</exec_depend>
   <exec_depend>rota_surus</exec_depend>
   <exec_depend>slam_kayit</exec_depend>
+  <exec_depend>tabela_algilama</exec_depend>
   <exec_depend>ros2launch</exec_depend>
 
   <export>

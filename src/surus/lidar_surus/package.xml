@@ -3,23 +3,20 @@
 <package format="3">
   <name>lidar_surus</name>
   <version>0.1.0</version>
-  <description>LiDAR ile sürüş yöntemi: düz git, yelpazede engel ya da yol koridorunda nesne (yaya) görünce dur</description>
+  <description>Rotasız sürüş ve rota takibi için ortak algılama, karar ve araç başlatıcısı.</description>
   <maintainer email="ayberkdoruk.dev@gmail.com">Ayberk Doruk</maintainer>
   <license>Apache-2.0</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 
-  <depend>rclcpp</depend>
-  <depend>std_msgs</depend>
-  <depend>robotaksi_msgs</depend>
-  <depend>nav_msgs</depend>
-  <depend>sensor_msgs</depend>
+  <exec_depend>surus_karar</exec_depend>
 
   <!-- lidar_surus.launch.py: sürücü + algılama + araç katmanı -->
   <exec_depend>rslidar_sdk</exec_depend>
   <exec_depend>lidar_algilama</exec_depend>
   <exec_depend>arac_haberlesme</exec_depend>
   <exec_depend>zed_algilama</exec_depend>
+  <exec_depend>tabela_algilama</exec_depend>
   <exec_depend>rviz2</exec_depend>
   <!-- zed:=true için ZED wrapper (zed_wrapper) gerekir; ~/ros2_ws'te derlenir, burada listelenmez
        (ZED SDK + CUDA ister, CI'da kurulamaz) -->

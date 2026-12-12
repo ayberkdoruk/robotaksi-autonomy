@@ -1,4 +1,4 @@
-// zed_alan_node: ZED 2'nin gördüğü yaya / araçlardan, seçilen alanın (açı + mesafe) içinde
+// zed_alan_node: ZED 2'nin gördüğü yayalardan, seçilen alanın (açı + mesafe) içinde
 // olanları bulur.
 //
 // Yayayı KENDİSİ BULMAZ: yaya ve araç kutularını ZED ROS 2 wrapper'ının nesne algılaması
@@ -9,7 +9,7 @@
 //                                                     x ileri, y sol, metre)
 //         /zed/zed_node/rgb/color/rect/image        sensor_msgs/Image   (sadece çizim için)
 //         /zed/zed_node/rgb/color/rect/camera_info  sensor_msgs/CameraInfo (açı çizgileri için)
-//         /lidar_surus/durum                        std_msgs/String     (karar yazısı, çizim için)
+//         /mutex_node/durum                        std_msgs/String     (karar yazısı, çizim için)
 // Çıktı : /zed_alan/durum   robotaksi_msgs/KameraAlanDurumu  her nesne listesinde bir kez
 //         /zed_alan/gorsel  sensor_msgs/Image (bgr8)         alan + kutular + karar, gorsel_hz ile,
 //                                                            sadece dinleyen varsa
@@ -66,25 +66,14 @@ std::string buyukHarf(std::string s)
   return s;
 }
 
-// Wrapper sürümüne göre sınıf adı label ya da sublabel alanında, "Person" / "People" /
-// "Vehicle" / "Car" ... olarak gelebilir.
-std::string sinifi(const Object & o)
+// Wrapper sürümüne göre sınıf adı label veya sublabel içinde gelir.
+bool yayaMi(const Object & o)
 {
-  const std::string l = buyukHarf(o.label);
-  const std::string s = buyukHarf(o.sublabel);
-  for (const std::string & a : {l, s}) {
-    if (a == "PERSON" || a == "PEOPLE") {
-      return "yaya";
-    }
-  }
-  for (const std::string & a : {l, s}) {
-    if (a == "VEHICLE" || a == "CAR" || a == "BUS" || a == "TRUCK" || a == "MOTORBIKE" ||
-      a == "BICYCLE")
-    {
-      return "arac";
-    }
-  }
-  return "";
+  const auto insan = [](const std::string & ad) {
+    const auto sinif = buyukHarf(ad);
+    return sinif == "PERSON" || sinif == "PEOPLE";
+  };
+  return insan(o.label) || insan(o.sublabel);
 }
 
 // ZED takipçisi gözden kaybolan nesneyi bir süre tahminle yayınlar (tracking_state 2 SEARCHING).
@@ -108,8 +97,6 @@ public:
     declare_parameter<double>("kamera_sol_kayma", 0.0);  // metre, kamera aracın ortasının ne kadar solunda
     declare_parameter<double>("min_mesafe", 0.5);        // metre
     declare_parameter<double>("max_mesafe", 6.0);        // metre
-    declare_parameter<bool>("yaya_kullan", true);
-    declare_parameter<bool>("arac_kullan", true);
     declare_parameter<double>("onay_suresi", 0.2);       // saniye
     declare_parameter<double>("birakma_suresi", 0.5);    // saniye
     declare_parameter<int64_t>("od_image_width", 1280);  // kutuların geldiği (yakalama) genişliği
@@ -125,7 +112,7 @@ public:
     const auto bilgi_topic = declare_parameter<std::string>(
       "kamera_bilgi_topic", "/zed/zed_node/rgb/color/rect/camera_info");
     const auto surus_topic = declare_parameter<std::string>(
-      "surus_durum_topic", "/lidar_surus/durum");
+      "surus_durum_topic", "/mutex_node/durum");
 
     durum_pub_ = create_publisher<KameraAlanDurumu>("/zed_alan/durum", 10);
     gorsel_pub_ = create_publisher<sensor_msgs::msg::Image>("/zed_alan/gorsel", 1);
@@ -158,7 +145,6 @@ private:
 
   struct Olcum
   {
-    std::string sinif;  // "yaya" | "arac" | "" (kullanılmayan sınıf)
     double mesafe = std::numeric_limits<double>::infinity();
     double aci = 0.0;
     double yanal = 0.0;   // aracın orta çizgisinden yana uzaklık (+ = sol)
@@ -168,10 +154,7 @@ private:
   Olcum olc(const Object & o) const
   {
     Olcum s;
-    s.sinif = sinifi(o);
-    const bool kullan = (s.sinif == "yaya" && get_parameter("yaya_kullan").as_bool()) ||
-      (s.sinif == "arac" && get_parameter("arac_kullan").as_bool());
-    if (!kullan || !gercektenGorulen(o)) {
+    if (!gercektenGorulen(o) || !yayaMi(o)) {
       s.yer = Yer::YOK_SAYILAN;
       return s;
     }
@@ -225,7 +208,7 @@ private:
       }
     }
     if (en_yakin) {   // alanda son görülen nesne (birakma_suresi boyunca da raporlanır)
-      etiket_ = en_yakin_olcum.sinif;
+      etiket_ = "yaya";
       mesafe_ = en_yakin_olcum.mesafe;
       aci_ = en_yakin_olcum.aci;
       guven_ = en_yakin->confidence;
@@ -455,20 +438,19 @@ private:
         const cv::Scalar renk = s.yer == Yer::ALANDA ? kKirmizi :
           s.yer == Yer::MESAFE_DISI ? kSari : kGri;
         cv::rectangle(img, kutu, renk, s.yer == Yer::ALANDA ? 3 : 1);
-        const std::string ad = s.sinif == "yaya" ? "YAYA" : "ARAC";
         const std::string etiket = s.yer == Yer::MESAFE_YOK ?
-          cv::format("%s ? m %%%.0f", ad.c_str(), o.confidence) :
-          cv::format("%s %.1fm yan%+.1f %%%.0f", ad.c_str(), s.mesafe, s.yanal, o.confidence);
+          cv::format("YAYA ? m %%%.0f", o.confidence) :
+          cv::format("YAYA %.1fm yan%+.1f %%%.0f", s.mesafe, s.yanal, o.confidence);
         yazi(img, etiket, {kutu.x, kutu.y - 20}, 0.42, renk, kSiyah);
       }
     }
 
     // --- Üst: ZED alanı ve sürüş kararı
     std::string alan_yazi = nesne_var_ ?
-      cv::format("ZED ALAN: %s %.1f m", etiket_ == "yaya" ? "YAYA" : "ARAC", mesafe_) :
+      cv::format("ZED ALAN: YAYA %.1f m", mesafe_) :
       std::string(taze ? "ZED ALAN: BOS" : "ZED ALAN: nesne listesi yok");
     if (kor_) {
-      alan_yazi = cv::format("ZED KOR: %s (parlaklik %.0f, kontrast %.0f) - yok sayiliyor",
+      alan_yazi = cv::format("ZED KOR: %s (parlaklik %.0f, kontrast %.0f)",
         kor_sebebi_.c_str(), parlaklik_, kontrast_);
     }
     yazi(img, alan_yazi, {6, 6}, 0.55, kor_ ? kSari : (nesne_var_ ? kKirmizi : (taze ? kYesil : kGri)),

@@ -15,7 +15,7 @@ find_package(zed_msgs REQUIRED)        # apt: ros-jazzy-zed-msgs (ZED SDK gerekm
 find_package(robotaksi_msgs REQUIRED)
 find_package(OpenCV REQUIRED COMPONENTS core imgproc)
 
-# zed_alan_node: ZED'in yaya / araç kutularından seçilen alandakiler -> /zed_alan/durum
+# zed_alan_node: ZED'in yaya kutularından seçilen alandakiler -> /zed_alan/durum
 add_executable(zed_alan_node src/zed_alan_node.cpp)
 ament_target_dependencies(zed_alan_node rclcpp sensor_msgs std_msgs zed_msgs robotaksi_msgs)
 target_link_libraries(zed_alan_node ${OpenCV_LIBS})
