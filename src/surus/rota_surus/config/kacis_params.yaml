@@ -1,0 +1,26 @@
+kacis_planlayici:
+  ros__parameters:
+    # Tüm uzunluklar metre. Araç ölçüleri ve Pure Pursuit ayarları launch ile yüklenir.
+    izleme_mesafesi: 10.0
+    dur_mesafesi: 3.0
+    kacis_baslat_mesafesi: 5.0
+    serit_payi: 0.225
+    yan_guvenlik_payi: 0.55
+    min_kayma: 1.5
+    maks_kayma: 3.2
+    min_gecis_boyu: 3.5
+    on_pay: 1.0
+    arka_gecis_payi: 2.2
+    donus_boyu: 4.5
+    bosluk_payi: 0.25
+    bosluk_min_nokta: 8
+    yaya_dur_mesafesi: 6.0
+    yaya_koridor_genisligi: 1.95
+    gecilen_yaricap: 1.2
+    gecilen_pay: 0.5
+    bellek_suresi: 30.0
+    bellek_mesafesi: 15.0
+    yavas_hiz: 0.4            # m/s
+    # carpisma_suresi_dur ortak mutex_params.yaml dosyasından alınır.
+    maks_sicrama: 1.0         # iki konum arasındaki en büyük öteleme (m)
+    maks_yon_sicramasi: 25.0  # derece

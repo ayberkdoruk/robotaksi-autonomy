@@ -29,6 +29,7 @@ class Alan:
     dikkat: float       # ön tampondan DİKKAT
     koridor: float      # toplam genişlik
     lidar_z: float      # yerden LiDAR'ın merkezine
+    manevra: bool = False
 
 
 class OnTuvali(QWidget):
@@ -89,18 +90,19 @@ class OnTuvali(QWidget):
         p.setPen(Qt.NoPen)
         p.setBrush(QColor("#ffffff"))
         p.drawPolygon(zemin(a.on, bitis))
-        p.setBrush(DIKKAT_RENK)
-        p.drawPolygon(zemin(a.on + a.durma, a.on + dikkat))
-        p.setBrush(DUR_RENK)
-        p.drawPolygon(zemin(a.on, a.on + a.durma))
+        if not a.manevra:
+            p.setBrush(DIKKAT_RENK)
+            p.drawPolygon(zemin(a.on + a.durma, a.on + dikkat))
+            p.setBrush(DUR_RENK)
+            p.drawPolygon(zemin(a.on, a.on + a.durma))
         p.setPen(QPen(tema.renk("cizgi_koyu"), 2, Qt.DashLine))
         for y in (-yari, yari):
             p.drawLine(nokta(a.on, y), nokta(bitis, y))
         p.setFont(kalin)
-        if olcek * a.durma > 60:
+        if not a.manevra and olcek * a.durma > 60:
             p.setPen(QColor("#8f1413"))
             p.drawText(ust_kenar(a.on, a.on + a.durma), Qt.AlignLeft | Qt.AlignTop | Qt.TextDontClip, "DUR")
-        if olcek * (dikkat - a.durma) > 80:
+        if not a.manevra and olcek * (dikkat - a.durma) > 80:
             p.setPen(QColor("#6b4300"))
             p.drawText(ust_kenar(a.on + a.durma, a.on + dikkat), Qt.AlignLeft | Qt.AlignTop | Qt.TextDontClip,
                        "DİKKAT")
@@ -109,10 +111,12 @@ class OnTuvali(QWidget):
 
         # ölçüler: ön tampondan mesafeler (altta), koridor genişliği (sağda)
         p.setFont(kucuk)
-        yakin = -max(yari, a.sag)
-        taban = nokta(0, yakin).y()
-        self._olcu(p, nokta(a.on, yakin).x(), nokta(a.on + a.durma, yakin).x(), taban + 14, f"{a.durma:.2f} m", "hata")
-        self._olcu(p, nokta(a.on, yakin).x(), nokta(a.on + dikkat, yakin).x(), taban + 38, f"{dikkat:.2f} m", "uyari")
+        if not a.manevra:
+            yakin = -max(yari, a.sag)
+            taban = nokta(0, yakin).y()
+            x0 = nokta(a.on, yakin).x()
+            self._olcu(p, x0, nokta(a.on + a.durma, yakin).x(), taban + 14, f"{a.durma:.2f} m", "hata")
+            self._olcu(p, x0, nokta(a.on + dikkat, yakin).x(), taban + 38, f"{dikkat:.2f} m", "uyari")
         p.setPen(tema.renk("soluk"))
         sag = QRectF(nokta(bitis, 0).x() - 160, nokta(bitis, 0).y() - 14, 150, 28)
         p.drawText(sag, Qt.AlignRight | Qt.AlignVCenter, f"koridor {a.koridor:.2f} m")

@@ -1,8 +1,8 @@
 # nesne_node parametreleri
 # DİKKAT: Ondalıklı parametreleri mutlaka "1.0" gibi noktalı yazın.
 #
-# Varsayılanlar MASA düzenine göre (LiDAR masada, zemin ~0.81 m aşağıda).
-# Araca takıldığında en az zemin_z ve govde_* değerleri değiştirilmeli.
+# Varsayılan zemin masa düzenine göre (LiDAR'ın ~0.81 m aşağısında).
+# Araçta zemin_z, govde_* ve lidar_on_tampon değerlerini ölçülere göre ayarlayın.
 # Hepsi çalışırken değiştirilebilir:  ros2 param set /nesne_node zemin_z -1.80
 nesne_node:
   ros__parameters:
@@ -14,11 +14,12 @@ nesne_node:
     menzil: 20.0                  # Bundan uzak noktalar işlenmez (yatay, metre)
     # Gövde kutusu: içindeki noktalar yok sayılır. Araçta aracın kendisi, masada masa.
     # Hepsi 0.0 = kapalı. LiDAR'a göre metre (x ileri, y sol).
-    # Aşağıdaki değerler MASA için kayıttan ölçüldü (2026-11-20). Araçta değiştirin.
+    # Ölçü dosyası yokken ön tampon ve yanlarda yaklaşık 5 cm pay.
     govde_x_min: -1.1
-    govde_x_max: 1.1
-    govde_y_min: -0.95
-    govde_y_max: 0.9
+    govde_x_max: 0.65
+    govde_y_min: -0.68
+    govde_y_max: 0.68
+    lidar_on_tampon: 0.60   # Çarpışma süresi hesabı için (metre)
     voxel_boyu: 0.08        # Nokta seyreltme küp boyu (metre). Hız için; 0.0 = kapalı
 
     # --- Neler gösterilsin? ---
@@ -27,6 +28,10 @@ nesne_node:
     # /nesne/liste'ye ve RViz'e girmez. false: bütün nesneler (hata ayıklama).
     # engel_node'un DUR / DIKKAT kararını etkilemez.
     sadece_dinamik: true
+    # Ayrım denemesinde duran yan engelleri de yayınla. yol_uzerinde kendi koridorundan hesaplanır.
+    kacis_alani_yayinla: false
+    kacis_alani_uzunluk: 12.0
+    kacis_alani_yari_genislik: 4.5
     # Yol koridoru: LiDAR'ın önünde aracın gideceği şerit (düz ileri). Arka sınırı gövde
     # kutusunun önü (kapalıysa LiDAR). Araç ~1 m/s: 8 m = ~8 sn ileri.
     koridor_genislik: 2.0   # toplam genişlik: araç genişliği + iki yanda pay (metre)

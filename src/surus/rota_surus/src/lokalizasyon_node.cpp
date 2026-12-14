@@ -4,7 +4,7 @@
 //         /initialpose     (geometry_msgs/PoseWithCovarianceStamped; Kontrol Merkezi ya da RViz
 //                           "2D Pose Estimate"): "araç kabaca burada" -> çevresi aranır
 // Çıktı : /lokalizasyon/poz    (geometry_msgs/PoseStamped, çerçeve "harita"; LiDAR'ın konumu)
-//         /lokalizasyon/durum  (std_msgs/String) "TAMAM ..." | "ARANIYOR ..." | "KAYIP ..."
+//         /lokalizasyon/durum  (std_msgs/String) "TAMAM ..." | "ZAYIF ..." | "ARANIYOR ..." | "KAYIP ..."
 //         /lokalizasyon/harita (sensor_msgs/PointCloud2, seyrek, RViz için, bir kez)
 //         TF harita -> rslidar
 //
@@ -60,6 +60,7 @@ public:
     maks_mesafe_ = declare_parameter<double>("maks_mesafe", 40.0);
     uygunluk_siniri_ = declare_parameter<double>("uygunluk_siniri", 0.5);   // m^2, ortalama kare uzaklık
     kayip_sayisi_ = declare_parameter<int64_t>("kayip_sayisi", 5);
+    zayif_tolerans_ = std::max<int64_t>(0, declare_parameter<int64_t>("zayif_tolerans", 1));
     arama_konum_ = declare_parameter<double>("arama_konum", 1.5);   // m: başlangıçta ± bu kadar
     arama_aci_ = declare_parameter<double>("arama_aci", 30.0);      // derece: başlangıçta ± bu kadar
     govde_min_ = declare_parameter<std::vector<double>>("govde_min", {-2.2, -0.75, -1.05});
@@ -200,7 +201,7 @@ private:
     for (double da = -aci_derece; da <= aci_derece + 1e-6; da += adim_a) {
       for (double dx = -konum; dx <= konum + 1e-6; dx += adim_k) {
         for (double dy = -konum; dy <= konum + 1e-6; dy += adim_k) {
-          Eigen::Isometry3d s;
+          Eigen::Isometry3d s = Eigen::Isometry3d::Identity();
           const double u = oturt(tarama, poz(x0 + dx, y0 + dy, z0, yaw0 + da * M_PI / 180.0), s,
             EPS_ARAMA);
           if (u < en_iyi_uygunluk && egim(s) <= maks_egim_) {
@@ -247,7 +248,8 @@ private:
 
     // Son taramadan beri kaç taramalık (0.1 s) süre geçti: tarama atlandıysa sınırlar o kadar geniş
     const double damga = rclcpp::Time(m.header.stamp).seconds();
-    const double kat = std::clamp((damga - son_damga_) / 0.1, 1.0, 5.0);
+    const double kat = (son_damga_ > 0.0 && damga > son_damga_)
+      ? std::clamp((damga - son_damga_) / 0.1, 1.0, 5.0) : 1.0;
     son_damga_ = damga;
 
     double uygunluk = 0.0;
@@ -259,11 +261,12 @@ private:
       iyi = ara(tarama, poz_, 1.0, 20.0, uygunluk);
     } else {
       Eigen::Isometry3d sonuc;
-      // Tahmin: son hareketin hareket_tahmini katı (0 = son konumdan başla, 1 = sabit hız)
+      // hareket_ tek taramalık (0.1 s) öteleme ve dönüşü tutar.
+      const double olcek = hareket_tahmini_ * kat;
       Eigen::Isometry3d adim = Eigen::Isometry3d::Identity();
-      adim.translation() = hareket_tahmini_ * hareket_.translation();
-      adim.linear() = Eigen::Quaterniond::Identity().slerp(hareket_tahmini_,
-          Eigen::Quaterniond(hareket_.linear())).toRotationMatrix();
+      adim.translation() = olcek * hareket_.translation();
+      const Eigen::AngleAxisd aa(hareket_.linear());
+      adim.linear() = Eigen::AngleAxisd(aa.angle() * olcek, aa.axis()).toRotationMatrix();
       const Eigen::Isometry3d tahmin = poz_ * adim;
       uygunluk = oturt(tarama, tahmin, sonuc, EPS_TAKIP);
       iyi = uygunluk < uygunluk_siniri_;
@@ -272,7 +275,10 @@ private:
         iyi = neden.empty();
       }
       if (iyi) {
-        hareket_ = poz_.inverse() * sonuc;
+        const Eigen::Isometry3d fark = poz_.inverse() * sonuc;
+        hareket_.translation() = fark.translation() / kat;
+        const Eigen::AngleAxisd donus(fark.linear());
+        hareket_.linear() = Eigen::AngleAxisd(donus.angle() / kat, donus.axis()).toRotationMatrix();
         poz_ = sonuc;
       } else {
         poz_ = tahmin;   // tahminle devam, birkaç kötü turda KAYIP
@@ -280,6 +286,7 @@ private:
     }
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
 
+    bool poz_gecerli = iyi;
     char yazi[200];
     if (iyi) {
       if (durum_ != Durum::TAMAM) {
@@ -289,8 +296,14 @@ private:
       kotu_ = 0;
       std::snprintf(yazi, sizeof(yazi), "TAMAM uygunluk=%.3f sure=%.0fms", uygunluk, ms);
     } else if (durum_ == Durum::TAMAM && ++kotu_ < kayip_sayisi_) {
-      std::snprintf(yazi, sizeof(yazi), "TAMAM (zayif %ld/%ld%s%s) uygunluk=%.3f sure=%.0fms", kotu_,
-        kayip_sayisi_, neden.empty() ? "" : ": ", neden.c_str(), uygunluk, ms);
+      poz_gecerli = kotu_ <= zayif_tolerans_ && neden.empty();
+      if (poz_gecerli) {
+        std::snprintf(yazi, sizeof(yazi), "TAMAM (zayif %ld/%ld) uygunluk=%.3f sure=%.0fms",
+          kotu_, kayip_sayisi_, uygunluk, ms);
+      } else {
+        std::snprintf(yazi, sizeof(yazi), "ZAYIF %ld/%ld%s%s uygunluk=%.3f sure=%.0fms", kotu_,
+          kayip_sayisi_, neden.empty() ? "" : ": ", neden.c_str(), uygunluk, ms);
+      }
     } else {
       if (durum_ == Durum::TAMAM) {
         RCLCPP_WARN(get_logger(), "KONUM KAYBOLDU (uygunluk %.3f%s%s)", uygunluk,
@@ -300,7 +313,7 @@ private:
       std::snprintf(yazi, sizeof(yazi), "%s uygunluk=%.3f sure=%.0fms",
         durum_ == Durum::ARANIYOR ? "ARANIYOR: baslangic konumu bulunamadi" : "KAYIP", uygunluk, ms);
     }
-    yayinla(m.header.stamp, yazi, durum_ == Durum::TAMAM);
+    yayinla(m.header.stamp, yazi, poz_gecerli);
   }
 
   void yayinla(const builtin_interfaces::msg::Time & stamp, const std::string & durum, bool poz_gecerli)
@@ -346,7 +359,7 @@ private:
   double hareket_tahmini_ = 1.0;
   double maks_sicrama_, maks_donus_, maks_dikey_, maks_egim_;
   double son_damga_ = 0.0;   // s: son taramanın zamanı
-  int64_t kayip_sayisi_;
+  int64_t kayip_sayisi_, zayif_tolerans_;
   std::vector<double> govde_min_, govde_max_;
   std::string lidar_cerceve_;
   rclcpp::Publisher<geometry_msgs::msg::PoseStamped>::SharedPtr poz_pub_;

@@ -37,7 +37,10 @@ def olculerden_parametreler(o):
     yarim = max(o['lidar_sol_kenar'], o['lidar_sag_kenar'])  # koridor LiDAR'a göre simetrik
     yan_pay = o.get('yan_pay', 0.35)
     zemin_payi = o.get('zemin_payi', 0.15)
-    govde_payi = o.get('govde_payi', 0.10)
+    govde_payi = o.get('govde_payi', 0.04)
+    # Eski ölçü dosyalarındaki geniş kırpma payı kalkanın yan şeridini silmesin.
+    on_govde_payi = min(govde_payi, 0.05)
+    yan_govde_payi = min(govde_payi, 0.05)
 
     dur = on + o.get('durma_boslugu', 2.0)
     dikkat = max(on + o.get('dikkat_boslugu', 4.0), dur + 0.5)
@@ -54,7 +57,7 @@ def olculerden_parametreler(o):
         'koridor_genislik': round(2.0 * koridor_yari, 2),
         'kor_kontrol': True,
         'zemin_z': round(-h, 2),
-        'min_mesafe': round(min(on + govde_payi, 3.0), 2),   # aracın kendi kaputu
+        'min_mesafe': round(min(on + on_govde_payi, 3.0), 2),   # aracın kendi kaputu
         'z_min': round(-(h - zemin_payi), 2),
         'dur_mesafesi': round(dur, 2),
         'dikkat_mesafesi': round(dikkat, 2),
@@ -65,10 +68,11 @@ def olculerden_parametreler(o):
         'menzil': 20.0,
         'voxel_boyu': 0.08,
         'zemin_z': round(-h, 2),
-        'govde_x_min': round(-(o['lidar_arka_tampon'] + govde_payi), 2),
-        'govde_x_max': round(on + govde_payi, 2),
-        'govde_y_min': round(-(o['lidar_sag_kenar'] + govde_payi), 2),
-        'govde_y_max': round(o['lidar_sol_kenar'] + govde_payi, 2),
+        'lidar_on_tampon': round(on, 2),
+        'govde_x_min': round(-(o['lidar_arka_tampon'] + yan_govde_payi), 2),
+        'govde_x_max': round(on + on_govde_payi, 2),
+        'govde_y_min': round(-(o['lidar_sag_kenar'] + yan_govde_payi), 2),
+        'govde_y_max': round(o['lidar_sol_kenar'] + yan_govde_payi, 2),
         'koridor_genislik': round(2.0 * koridor_yari, 2),
         'koridor_uzunluk': round(max(8.0, dikkat + 1.0), 1),
     }

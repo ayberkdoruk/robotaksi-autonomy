@@ -8,6 +8,39 @@ LiDAR ─► lokalizasyon_node ─/lokalizasyon/poz─► rota_takip ─/rota/ko
           (NDT, harita.pcd)                     (pure pursuit)            (gaz/fren/engel)
 ```
 
+## Engelden kaçış (Faz 3)
+
+`kacis:=true` seçildiğinde `kacis_planlayici` tek başına `/rota/komut` yayınlar.
+`mutex_node` son kararı verir. Aynı özellik rotasız modda `lidar_surus.launch.py` ile çalışır.
+Kayıttan deneme için ZED görüntüsü, nesne listesi ve LiDAR taramaları birlikte gereklidir.
+
+```bash
+ros2 launch rota_surus rota_surus.launch.py harita:=/harita/klasoru rota:=/harita/klasoru/rotalar/ad.yaml kacis:=true kuru:=true surucu:=false tabela:=false rviz:=true
+```
+
+Varsayılan `kacis:=false` ile mevcut takipçi ve engelde durma kuralları kullanılır.
+Kayıtlı direksiyon kalibrasyonuyla kaçış açısı her iki yöne 24,8° ile sınırlıdır.
+Saha doğrulaması bekleniyor.
+
+## Engelden kaçış önizlemesi (Faz 2)
+
+Kayıttaki LiDAR ve ZED verilerini incelemek için aşağıdaki iki seçenekten birini başlatın.
+Kayıt oynatmayı ayrıca başlatın. Varsayılan olarak sensör sürücüleri kapalıdır ve Teensy'ye yazılmaz.
+
+```bash
+ros2 launch rota_surus kacis_izle.launch.py
+ros2 launch rota_surus kacis_izle.launch.py harita:=/harita/klasoru rota:=/harita/klasoru/rotalar/ad.yaml
+```
+
+RViz'de mavi çizgi referansı, yeşil çizgi kaçış yolunu, gri kutular geçilen engelleri,
+kırmızı sınır son direksiyon komutuna göre ön tamponun süpüreceği alanı gösterir.
+Kalkan, araç arka dingili 1,5 m ilerlerken bu alana giren zemin dışı noktaları sayar.
+Eşik 10 noktadır. Geçilen engeller de bu sayıya dahildir.
+
+Durum ve gerekçe `/kacis/durum`, durma isteği ve teker açısı `/kacis/komut` üzerinden izlenir.
+Kamera verisi eksikse geçiş önerilmez. Planlayıcının önerisi araca iletilmez.
+Eşikler `config/kacis_params.yaml`, takip ayarları `config/rota_params.yaml` içindedir.
+
 ## Kullanım (`kontrol_paneli`: Rota Planlayıcı, Otonom Sürüş)
 1. Harita seç. "hazırlanmamış" yazıyorsa **Haritayı çıkar**'a bas (Rota Planlayıcı; kayıttan GLIM, masada). Bu adım
    `harita_hazirla` ile `harita.pcd` dosyasını üretir.

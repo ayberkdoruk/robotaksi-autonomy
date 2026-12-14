@@ -12,9 +12,11 @@ Sistem Python'unda ultralytics yoksa sanal ortamı (TABELA_PYTHON ya da bilinen 
 """
 
 import importlib.util
+import math
 import os
 import signal
 import sys
+import time
 from collections import Counter, deque
 
 
@@ -49,43 +51,74 @@ def _ortam_hazirla():
     sys.exit(1)
 
 
-_ortam_hazirla()
+if __name__ == "__main__":
+    # Sanal ortama geçiş ROS ve NumPy yüklenmeden önce yapılmalı.
+    _ortam_hazirla()
 
-import math  # noqa: E402
-import time  # noqa: E402
-
-import cv2  # noqa: E402
 import numpy as np  # noqa: E402
 import rclpy  # noqa: E402
-import torch  # noqa: E402
 from ament_index_python.packages import get_package_share_directory  # noqa: E402
 from rclpy.node import Node  # noqa: E402
 from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy  # noqa: E402
 from rclpy.time import Time  # noqa: E402
 from robotaksi_msgs.msg import Tabela, TabelaDizisi  # noqa: E402
 from sensor_msgs.msg import CameraInfo, Image  # noqa: E402
-from ultralytics import YOLO  # noqa: E402
 
 
 class TabelaOnayi:
-    """Konumdan eşlenen bir iz, son bir saniyede beş gözleme ulaşınca baskın sınıfıyla yayınlanır."""
+    """Konuma göre eşlenen izleri işlenen karelerin hızına göre doğrular."""
+
+    GERI_SICRAMA_NS = 500_000_000
 
     def __init__(self):
         self.onceki = []
         self.son_damga = 0
+        self.son_zaman = None
+        self.araliklar_ns = deque(maxlen=5)
         self.son_id = time.time_ns()
 
-    def guncelle(self, bulunanlar, damga, zaman):
-        if damga <= self.son_damga:
+    def damga_uygun_mu(self, damga):
+        return damga > 0 and (
+            damga > self.son_damga or self.son_damga - damga > self.GERI_SICRAMA_NS)
+
+    @staticmethod
+    def _sinif_sec(oylar, son_sinif, esik, yavas):
+        ardisik = len(oylar) >= 2 and oylar[-1][2] == oylar[-2][2]
+        if son_sinif is not None and ardisik:
+            return oylar[-1][2]
+        if len(oylar) < esik:
             return None
+        # Eşit sayıda oyda pencerede önce görülen sınıf kazanır.
+        baskin, sayi = Counter(oy[2] for oy in oylar).most_common(1)[0]
+        if yavas and sayi < esik:
+            return None
+        if ardisik:
+            return oylar[-1][2]
+        # Geçişten hemen sonraki tek sapma geçişi geri almamalı.
+        return son_sinif if son_sinif == oylar[-2][2] else baskin
+
+    def guncelle(self, bulunanlar, damga, zaman):
+        if not self.damga_uygun_mu(damga):
+            return None
+        if damga < self.son_damga:
+            self.onceki.clear()
+            self.son_damga = 0
+            self.son_zaman = None
+            self.araliklar_ns.clear()
+        if self.son_zaman is not None:
+            self.araliklar_ns.append(round((zaman - self.son_zaman) * 1_000_000_000))
+        self.son_zaman = zaman
         self.son_damga = damga
-        for _, oylar in self.onceki:
-            while oylar and (zaman - oylar[0][0] > 1.0 or damga - oylar[0][1] > 1_000_000_000):
+        yavas = sum(self.araliklar_ns) > 200_000_000 * len(self.araliklar_ns)
+        esik, pencere_ns = (3, 2_500_000_000) if yavas else (5, 1_000_000_000)
+        pencere = pencere_ns / 1_000_000_000
+        for _, oylar, _ in self.onceki:
+            while oylar and (zaman > oylar[0][0] + pencere or damga - oylar[0][1] > pencere_ns):
                 oylar.popleft()
-        self.onceki = [(kutu, oylar) for kutu, oylar in self.onceki if oylar]
+        self.onceki = [iz for iz in self.onceki if iz[1]]
         adaylar = []
         for i, yeni in enumerate(bulunanlar):
-            for j, (eski, _) in enumerate(self.onceki):
+            for j, (eski, _, _) in enumerate(self.onceki):
                 en = max(0, min(eski.x2, yeni.x2) - max(eski.x1, yeni.x1))
                 boy = max(0, min(eski.y2, yeni.y2) - max(eski.y1, yeni.y1))
                 ortak = en * boy
@@ -104,19 +137,20 @@ class TabelaOnayi:
         onayli = []
         for i, t in enumerate(bulunanlar):
             if i in eslesen:
-                eski, oylar = eslesen[i]
+                eski, oylar, son_sinif = eslesen[i]
                 t.takip_id = eski.takip_id
             else:
                 self.son_id += 1
                 t.takip_id = self.son_id
                 oylar = deque()
+                son_sinif = None
             oylar.append((zaman, damga, t.sinif, t.guven))
-            self.onceki.append((t, oylar))
-            if len(oylar) >= 5:
-                # Eşit sayıda oyda pencerede önce görülen sınıf kazanır.
-                t.sinif = Counter(oy[2] for oy in oylar).most_common(1)[0][0]
-                t.guven = next(oy[3] for oy in reversed(oylar) if oy[2] == t.sinif)
+            sinif = self._sinif_sec(oylar, son_sinif, esik, yavas)
+            if sinif is not None:
+                son_sinif = t.sinif = sinif
+                t.guven = next(oy[3] for oy in reversed(oylar) if oy[2] == sinif)
                 onayli.append(t)
+            self.onceki.append((t, oylar, son_sinif))
         return onayli
 
 # Kutu renkleri (BGR): durdurucu/uyarı kırmızı, yeşil ışık/serbest yeşil, yön/bilgi mavi-turuncu
@@ -153,43 +187,51 @@ GORSEL_AD = {
 }
 
 
+def _piksel_baytlari(m, piksel_bayt):
+    """Satır sonundaki dolgu baytlarını atarak pikselleri ayırır."""
+    try:
+        h, w, step = int(m.height), int(m.width), int(m.step)
+        if h <= 0 or w <= 0 or step < w * piksel_bayt or len(m.data) < h * step:
+            return None
+        ham = np.frombuffer(m.data, dtype=np.uint8, count=h * step)
+        return ham.reshape(h, step)[:, :w * piksel_bayt].reshape(h, w, piksel_bayt)
+    except (ValueError, TypeError, BufferError):
+        return None
+
+
 def _bgr_coz(m: Image):
     """sensor_msgs/Image -> BGR uint8 numpy dizisi (cv_bridge gerektirmez)."""
-    h, w = int(m.height), int(m.width)
-    if h <= 0 or w <= 0:
-        return None
     enc = m.encoding.lower()
-    ham = np.frombuffer(m.data, dtype=np.uint8)
-    if enc in ("bgra8", "rgba8"):
-        satir = ham.reshape(h, int(m.step))[:, : w * 4].reshape(h, w, 4)
-        kod = cv2.COLOR_BGRA2BGR if enc == "bgra8" else cv2.COLOR_RGBA2BGR
-        return cv2.cvtColor(satir, kod)
-    if enc in ("bgr8", "rgb8"):
-        satir = ham.reshape(h, int(m.step))[:, : w * 3].reshape(h, w, 3)
-        return satir.copy() if enc == "bgr8" else cv2.cvtColor(satir, cv2.COLOR_RGB2BGR)
-    return None
+    if enc not in ("bgr8", "rgb8", "bgra8", "rgba8"):
+        return None
+    pikseller = _piksel_baytlari(m, 4 if "a" in enc else 3)
+    if pikseller is None:
+        return None
+    renkler = pikseller[:, :, :3]
+    if enc.startswith("rgb"):
+        renkler = renkler[:, :, ::-1]
+    return renkler.copy()
 
 
 def _derinlik_coz(m: Image):
     """sensor_msgs/Image -> metre cinsinden float32 2B dizi."""
-    h, w = int(m.height), int(m.width)
-    if h <= 0 or w <= 0:
-        return None
     enc = m.encoding.lower()
-    if enc == "32fc1":
-        dt = ">f4" if m.is_bigendian else "<f4"
-        ham = np.frombuffer(m.data, dtype=dt)
-        return ham.reshape(h, int(m.step) // 4)[:, :w]
+    if enc not in ("32fc1", "16uc1"):
+        return None
+    dt = np.dtype((">" if m.is_bigendian else "<") + ("f4" if enc == "32fc1" else "u2"))
+    pikseller = _piksel_baytlari(m, dt.itemsize)
+    if pikseller is None:
+        return None
+    dizi = pikseller.view(dt)[:, :, 0]
     if enc == "16uc1":
-        dt = ">u2" if m.is_bigendian else "<u2"
-        ham = np.frombuffer(m.data, dtype=dt)
-        dizi = ham.reshape(h, int(m.step) // 2)[:, :w].astype(np.float32) * 0.001
+        dizi = dizi.astype(np.float32) * 0.001
         dizi[dizi <= 0.0] = np.nan
-        return dizi
-    return None
+    return dizi
 
 
 def _etiket_yaz(img, metin, x, y, zemin, yazi_rengi=(255, 255, 255), boy=0.52):
+    import cv2
+
     (gw, gh), _ = cv2.getTextSize(metin, cv2.FONT_HERSHEY_SIMPLEX, boy, 1)
     x = max(0, min(x, max(0, img.shape[1] - gw - 8)))
     y = max(0, min(y, max(0, img.shape[0] - gh - 8)))
@@ -199,6 +241,9 @@ def _etiket_yaz(img, metin, x, y, zemin, yazi_rengi=(255, 255, 255), boy=0.52):
 
 class TabelaNode(Node):
     def __init__(self):
+        import torch
+        from ultralytics import YOLO
+
         super().__init__("tabela_algilama")
         varsayilan_model = os.path.join(
             get_package_share_directory("tabela_algilama"), "models", "best.pt"
@@ -293,14 +338,14 @@ class TabelaNode(Node):
         if maks_hz > 0.0 and (simdi - self.son_isleme) < (1.0 / maks_hz):
             return
         damga = Time.from_msg(m.header.stamp).nanoseconds
-        if damga <= self.onay.son_damga:
+        if not self.onay.damga_uygun_mu(damga):
             return
         if self.canli_kamera and not -50_000_000 <= self.get_clock().now().nanoseconds - damga <= 800_000_000:
             self.get_logger().warn("Kamera karesi güncel değil, tabela sonucu yayınlanmadı.", throttle_duration_sec=3)
             return
         kare = _bgr_coz(m)
         if kare is None:
-            self.get_logger().error(f"Desteklenmeyen goruntu formati: {m.encoding}", throttle_duration_sec=5.0)
+            self.get_logger().error(f"Bozuk veya desteklenmeyen görüntü: {m.encoding}", throttle_duration_sec=5.0)
             return
         self.son_isleme = simdi
 
@@ -347,6 +392,8 @@ class TabelaNode(Node):
         self._gorsel_yayinla(m.header, kare, bulunanlar)
 
     def _gorsel_yayinla(self, header, kare, bulunanlar):
+        import cv2
+
         cizim = kare
         for t in bulunanlar:
             if t.sinif in KIRMIZI_SINIFLAR:

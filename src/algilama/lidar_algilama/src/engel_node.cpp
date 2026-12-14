@@ -24,11 +24,13 @@
 // =============================================================================
 
 #include <algorithm>   // std::max, std::nth_element
+#include <chrono>
 #include <cmath>       // std::sqrt, std::cos, std::sin, std::isfinite, std::ceil
 #include <cstdio>      // std::snprintf
 #include <limits>      // std::numeric_limits
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -43,6 +45,14 @@
 #include "visualization_msgs/msg/marker.hpp"
 #include "visualization_msgs/msg/marker_array.hpp"
 #include "robotaksi_msgs/msg/engel_durumu.hpp"
+#include "robotaksi_msgs/msg/acil_kalkan.hpp"
+#include "robotaksi_msgs/msg/arac_komutu.hpp"
+#include "robotaksi_msgs/msg/rota_komutu.hpp"
+#include "acil_kalkan.hpp"
+
+using robotaksi_msgs::msg::AcilKalkan;
+using robotaksi_msgs::msg::AracKomutu;
+using robotaksi_msgs::msg::RotaKomutu;
 
 constexpr double PI = 3.14159265358979323846;
 constexpr double DERECE_RADYAN = PI / 180.0;
@@ -248,6 +258,9 @@ public:
     nokta_pub_ = create_publisher<sensor_msgs::msg::PointCloud2>(
       "/engel/filtrelenmis_noktalar", 10);
     gorsel_pub_ = create_publisher<visualization_msgs::msg::MarkerArray>("/engel/gorsel", 10);
+    if (declare_parameter<bool>("acil_kalkan", false)) {
+      kalkanKur();
+    }
 
     nokta_sub_ = create_subscription<sensor_msgs::msg::PointCloud2>(
       "/rslidar_points", rclcpp::SensorDataQoS(),
@@ -423,6 +436,122 @@ private:
   }
 
   // ---------------------------------------------------------------------------
+  void kalkanKur()
+  {
+    kalkan_ = {
+      declare_parameter("dingil_mesafesi", 1.48),
+      declare_parameter("lidar_arka_dingil", 1.737),
+      declare_parameter("lidar_on_tampon", 0.60),
+      declare_parameter("arac_yari_genislik", 0.625) + declare_parameter("acil_yan_pay", 0.10),
+      declare_parameter("acil_kalkan_mesafesi", 1.5)};
+    kalkan_esik_ = declare_parameter("acil_min_nokta", 10);
+    const int duz = declare_parameter("duz_direksiyon", 82);
+    const double birim = declare_parameter("rota_birim_derece", 2.3);
+    if (birim <= 0 || !std::isfinite(birim) || kalkan_esik_ <= 0) {
+      throw std::invalid_argument("Gecersiz kalkan esigi veya direksiyon kalibrasyonu");
+    }
+    kalkan::Supurme(kalkan_, 0.0);
+    kalkan_max_derece_ = kalkan::azamiDerece(kalkan_, 45.0);
+    if (kalkan_max_derece_ > 0.0) {
+      kalkan::Supurme(kalkan_, kalkan_max_derece_);
+    }
+    if (kalkan_max_derece_ < 45.0) {
+      RCLCPP_WARN(get_logger(), "Kalkan geometrisi direksiyonu %.2f derece ile sinirliyor",
+        kalkan_max_derece_);
+    }
+    kalkan_pub_ = create_publisher<AcilKalkan>("/engel/acil_kalkan", 1);
+    yay_pub_ = create_publisher<visualization_msgs::msg::Marker>("/engel/kalkan_yayi", 1);
+    komut_sub_ = create_subscription<AracKomutu>("/arac/komut", 1,
+      [this, duz, birim](AracKomutu::ConstSharedPtr m) {
+        const double aci = (static_cast<double>(duz) - m->direksiyon) / birim;
+        komut_gecerli_ = m->direksiyon >= AracKomutu::DIREKSIYON_SOL &&
+          m->direksiyon <= AracKomutu::DIREKSIYON_SAG && std::isfinite(aci) &&
+          std::abs(aci) <= kalkan_max_derece_ && std::abs(aci) <= 45.0;
+        derece_ = komut_gecerli_ ? aci : 0.0;
+        komut_zamani_ = std::chrono::steady_clock::now();
+      });
+    kacis_komut_sub_ = create_subscription<RotaKomutu>("/kacis/komut", 1,
+      [this](RotaKomutu::ConstSharedPtr m) {
+        const double aci = m->direksiyon_derece;
+        kacis_komut_gecerli_ = std::isfinite(aci) && std::abs(aci) <= kalkan_max_derece_ &&
+          std::abs(aci) <= 45.0;
+        kacis_derece_ = kacis_komut_gecerli_ ? aci : 0.0;
+        if (kacis_komut_gecerli_) {
+          kacis_komut_zamani_ = std::chrono::steady_clock::now();
+        }
+      });
+    kalkan_sub_ = create_subscription<sensor_msgs::msg::PointCloud2>("/nesne/zemin_disi", 1,
+      [this](sensor_msgs::msg::PointCloud2::ConstSharedPtr m) {kalkanHesapla(*m);});
+  }
+
+  void kalkanHesapla(const sensor_msgs::msg::PointCloud2 & m)
+  {
+    AcilKalkan sonuc;
+    sonuc.header = m.header;
+    const auto aci = kalkan::aciSec(
+      {kacis_komut_gecerli_, kacis_derece_, kacis_komut_zamani_},
+      {komut_gecerli_, derece_, komut_zamani_},
+      std::chrono::steady_clock::now(), m.header.frame_id == "rslidar");
+    sonuc.gecerli = aci.has_value();
+    std::optional<kalkan::Supurme> yay;
+    try {
+      yay.emplace(kalkan_, aci.value_or(0.0));
+    } catch (const std::invalid_argument & e) {
+      RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000, "Kalkan kurulamadi: %s", e.what());
+      sonuc.gecerli = false;
+      sonuc.acil_engel_var = false;
+      sonuc.nokta_sayisi = 0;
+      sonuc.acil_mesafe = std::numeric_limits<float>::infinity();
+      kalkan_pub_->publish(sonuc);
+      return;
+    }
+    double en_yakin = std::numeric_limits<double>::infinity();
+    if (!m.data.empty()) {
+      sensor_msgs::PointCloud2ConstIterator<float> x(m, "x"), y(m, "y");
+      for (; x != x.end(); ++x, ++y) {
+        const double s = yay->mesafe(*x, *y);
+        if (std::isfinite(s)) {
+          ++sonuc.nokta_sayisi;
+          en_yakin = std::min(en_yakin, s);
+        }
+      }
+    }
+    sonuc.acil_engel_var = sonuc.nokta_sayisi >= static_cast<uint32_t>(kalkan_esik_);
+    sonuc.acil_mesafe = static_cast<float>(en_yakin);
+    kalkan_pub_->publish(sonuc);
+    if (yay_pub_->get_subscription_count() == 0) {return;}
+    auto cizgi = yeniMarker(m.header, 0, visualization_msgs::msg::Marker::LINE_STRIP);
+    cizgi.scale.x = 0.05;
+    cizgi.color = renk(1.0f, 0.05f, 0.05f, 0.95f);
+    cizgi.lifetime.nanosec = 500000000;
+    const auto ekle = [&](double s, double x_arac, double yanal) {
+        const auto [x, y] = yay->govdeNokta(s, x_arac, yanal);
+        cizgi.points.push_back(nokta(x, y, ayarlar_.zemin_z + 0.05));
+      };
+    const double arka = -kalkan_.lidar_arka_dingil, on = kalkan_.on_tampon;
+    const double son = kalkan_.mesafe, yari = kalkan_.yari_genislik;
+    if (yay->duz()) {
+      ekle(0.0, arka, yari);
+      ekle(son, on, yari);
+      ekle(son, on, -yari);
+      ekle(0.0, arka, -yari);
+    } else {
+      const double ic = std::copysign(yari, *aci);
+      constexpr int adim = 30;
+      // Arka dingilin iç köşesinden ileri, tamponun dış köşesinden geri.
+      for (int i = 0; i <= adim; ++i) {
+        ekle(son * i / adim, arka, ic);
+      }
+      ekle(son, on, ic);
+      for (int i = adim; i >= 0; --i) {
+        ekle(son * i / adim, on, -ic);
+      }
+      ekle(0.0, arka, -ic);
+    }
+    cizgi.points.push_back(cizgi.points.front());
+    yay_pub_->publish(cizgi);
+  }
+
   // Her nokta bulutu geldiğinde (saniyede ~10 kez) çalışan ana fonksiyon
   // ---------------------------------------------------------------------------
   void noktaBulutuGeldi(const sensor_msgs::msg::PointCloud2::ConstSharedPtr msg)
@@ -759,6 +888,20 @@ private:
   // Üye değişkenler
   // ---------------------------------------------------------------------------
   Ayarlar ayarlar_;
+  kalkan::Olculer kalkan_{};
+  int kalkan_esik_ = 10;
+  double kalkan_max_derece_ = 0.0;
+  double derece_ = 0.0;
+  bool komut_gecerli_ = false;
+  std::chrono::steady_clock::time_point komut_zamani_;
+  rclcpp::Subscription<AracKomutu>::SharedPtr komut_sub_;
+  double kacis_derece_ = 0.0;
+  bool kacis_komut_gecerli_ = false;
+  std::chrono::steady_clock::time_point kacis_komut_zamani_;
+  rclcpp::Subscription<RotaKomutu>::SharedPtr kacis_komut_sub_;
+  rclcpp::Subscription<sensor_msgs::msg::PointCloud2>::SharedPtr kalkan_sub_;
+  rclcpp::Publisher<AcilKalkan>::SharedPtr kalkan_pub_;
+  rclcpp::Publisher<visualization_msgs::msg::Marker>::SharedPtr yay_pub_;
   uint8_t onceki_durum_ = DURUM_YOK;
   bool kor_ = false;        // kör kontrolünün son kararı
   int kor_sayac_ = 0;       // karar kaç turdur tersini söylüyor

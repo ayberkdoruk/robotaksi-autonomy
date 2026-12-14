@@ -40,3 +40,11 @@ engel_node:
 
 # NOT: ~/.ros/kontrol_merkezi/son_ayarlar.yaml varsa (eski ayar panelinden kalan dosya)
 # açılışta bu dosyanın ÜSTÜNE yüklenir; oradaki değerler buradakileri ezer.
+
+    # Yaya–engel ayrımı açıldığında /nesne/zemin_disi üzerinden hesaplanır.
+    acil_kalkan: false
+    acil_kalkan_mesafesi: 1.5
+    acil_yan_pay: 0.10
+    acil_min_nokta: 10
+    dingil_mesafesi: 1.48
+    lidar_arka_dingil: 1.737

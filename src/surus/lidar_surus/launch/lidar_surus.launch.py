@@ -8,7 +8,7 @@ ZED wrapper + zed_alan_node + araç katmanı (serial_comm_node + gamepad_node) +
   ros2 launch lidar_surus lidar_surus.launch.py zed:=false       # sadece LiDAR (ZED yok)
   ros2 launch lidar_surus lidar_surus.launch.py tabela:=true     # ZED ile tabela algılama (best.pt)
   ros2 launch lidar_surus lidar_surus.launch.py rviz:=false      # ekransız
-  ros2 launch lidar_surus lidar_surus.launch.py surucu:=false    # kayıt (rosbag) oynatırken
+  ros2 launch lidar_surus lidar_surus.launch.py surucu:=false kuru:=true  # kayıt (rosbag) oynatırken
                                                                  # (LiDAR ve ZED sürücüsü açılmaz)
   ros2 launch lidar_surus lidar_surus.launch.py algilama:=false  # LiDAR sürücüsü + algılama zaten açık
                                                                  # (ör. ayrı bir lidar_algilama.launch)
@@ -26,6 +26,8 @@ Durdurmak için:                          ros2 param set /mutex_node surus_aktif
 
 import os
 
+import yaml
+
 from ament_index_python.packages import PackageNotFoundError, get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, LogInfo, OpaqueFunction
@@ -40,6 +42,11 @@ def _evet(context, ad):
 
 
 def _kur(context):
+    kuru = _evet(context, 'kuru')
+    surucu = _evet(context, 'surucu')
+    if not surucu and not kuru:
+        raise RuntimeError("Kayıttan sürüş (surucu:=false) yalnız kuru:=true modda çalıştırılabilir.")
+
     surus = get_package_share_directory('lidar_surus')
     algilama = get_package_share_directory('lidar_algilama')
     arac = get_package_share_directory('arac_haberlesme')
@@ -49,7 +56,6 @@ def _kur(context):
     olcu_yolu = LaunchConfiguration('olculer').perform(context)
     o = olculeri_oku(olcu_yolu)
     dolu = o is not None
-    kuru = _evet(context, 'kuru')
     surus_parametreleri = {}
     if dolu:
         # nesne mesafesi LiDAR'dan ölçülür; boşluklar ön tampondan (robotaksi_baslat/olculer.py)
@@ -65,9 +71,53 @@ def _kur(context):
             '  Aracta surmeden once LiDAR yuksekligi ve tampon / kenar mesafelerini yazin.\n'
             '  (Masada denemek icin: kuru:=true)\n')
 
+    mutex_ayari = os.path.join(get_package_share_directory('surus_karar'), 'config', 'mutex_params.yaml')
+    kacis = _evet(context, 'kacis')
+    onizleme = _evet(context, 'kacis_onizleme')
+    if onizleme and (kacis or not kuru):
+        raise RuntimeError('Önizleme yalnız kuru modda ve kaçış kapalıyken kullanılabilir.')
+    ayrim = kacis or onizleme or _evet(context, 'ayrim')
+    zed = _evet(context, 'zed')
+    if ayrim and not zed:
+        raise RuntimeError('Ayrım ve engelden kaçış için zed:=true gerekli.')
+    if ayrim and not _evet(context, 'algilama'):
+        eylemler.append(LogInfo(msg='Harici nesne_node için kacis_alani_yayinla:=true gerekli.'))
+
+    yon = LaunchConfiguration('yon_tutma').perform(context)
+    takip_ayari = ''
+    if kacis or onizleme:
+        if not dolu:
+            raise RuntimeError('Engelden kaçış için araç ölçüleri gerekli.')
+        # rota_surus sadece bu isteğe bağlı modda gereklidir.
+        config = os.path.join(get_package_share_directory('rota_surus'), 'config')
+        takip_ayari = os.path.join(config, 'rota_params.yaml')
+        with open(takip_ayari, encoding='utf-8') as f:
+            takip = yaml.safe_load(f)['rota_takip']['ros__parameters']
+        with open(mutex_ayari, encoding='utf-8') as f:
+            mutex = yaml.safe_load(f)['mutex_node']['ros__parameters']
+        rota = LaunchConfiguration('kacis_rotasi').perform(context)
+        if (yon == 'rota') != bool(rota):
+            raise RuntimeError('Rotalı kaçış için rota dosyası ve rota yön kaynağı birlikte gerekli.')
+        if kacis:
+            yon = 'rota'
+        # İki yönde de uygulanabilen açıyı kullan. Servo merkezinin iki yanı eşit değil.
+        from robotaksi_msgs.msg import AracKomutu
+        duz, birim = mutex['duz_direksiyon'], mutex['rota_birim_derece']
+        pay = min(duz - AracKomutu.DIREKSIYON_SOL, AracKomutu.DIREKSIYON_SAG - duz)
+        if pay <= 0 or not birim > 0:
+            raise RuntimeError('Kaçış için direksiyon kalibrasyonu geçersiz.')
+        takip['maks_direksiyon_derece'] = min(takip['maks_direksiyon_derece'], pay / birim, 30.0)
+        plan = dict(takip, onizleme=onizleme, mod='rota' if rota else 'duz', rota_dosyasi=rota,
+                    lidar_on_tampon=o['lidar_on_tampon'], lidar_arka_tampon=o['lidar_arka_tampon'],
+                    arac_yari_genislik=max(o['lidar_sol_kenar'], o['lidar_sag_kenar']),
+                    carpisma_suresi_dur=mutex['carpisma_suresi_dur'])
+        eylemler.append(Node(
+            package='rota_surus', executable='kacis_planlayici', output='screen',
+            parameters=[os.path.join(config, 'kacis_params.yaml'), plan]))
+
     # --- LiDAR sürücüsü + algılama ---
     if _evet(context, 'algilama'):
-        if _evet(context, 'surucu'):
+        if surucu:
             # robotaksi_baslat'taki sürücü
             # ayarı (LiDAR'ın takılış açısı düzeltmesi dahil, lidar_yon_ayari yazar)
             eylemler.append(Node(
@@ -82,7 +132,10 @@ def _kur(context):
         eylemler.append(IncludeLaunchDescription(
             PythonLaunchDescriptionSource(
                 os.path.join(algilama, 'launch', 'lidar_algilama.launch.py')),
-            launch_arguments={'arac_olculeri': olcu_yolu if dolu else ''}.items(),
+            launch_arguments={'arac_olculeri': olcu_yolu if dolu else '',
+                              'direksiyon_ayarlari': mutex_ayari,
+                              'takip_ayarlari': takip_ayari,
+                              'kacis_alani_yayinla': str(ayrim).lower()}.items(),
         ))
     elif dolu:
         eylemler.append(LogInfo(
@@ -90,9 +143,8 @@ def _kur(context):
                 'UYGULANMADI (onlari acan program kendi ayarlarini kullanir).'))
 
     # --- ZED 2: wrapper + zed_alan_node (yaya) ve/veya tabela_node (trafik tabelası) ---
-    zed = _evet(context, 'zed')
     tabela = _evet(context, 'tabela')
-    if (zed or tabela) and _evet(context, 'surucu'):
+    if (zed or tabela) and surucu:
         try:
             zed_wrapper = get_package_share_directory('zed_wrapper')
         except PackageNotFoundError:
@@ -120,6 +172,12 @@ def _kur(context):
             parameters=[os.path.join(get_package_share_directory('zed_algilama'), 'config',
                                      'zed_alan_params.yaml')],
         ))
+    if ayrim:
+        eylemler.append(Node(
+            package='fuzyon_algilama', executable='engel_ayirici_node', output='screen',
+            parameters=[os.path.join(get_package_share_directory('fuzyon_algilama'), 'config',
+                                     'engel_ayirici.yaml')],
+        ))
     if tabela:
         eylemler.append(Node(
             package='tabela_algilama',
@@ -127,7 +185,7 @@ def _kur(context):
             name='tabela_algilama',       # yaml'daki en üst anahtarla aynı olmalı
             output='screen',
             parameters=[os.path.join(get_package_share_directory('tabela_algilama'), 'config',
-                                     'tabela_params.yaml'), {'canli_kamera': _evet(context, 'surucu')}],
+                                     'tabela_params.yaml'), {'canli_kamera': surucu}],
         ))
 
     # --- Araç katmanı ---
@@ -146,10 +204,9 @@ def _kur(context):
         executable='mutex_node',
         name='mutex_node',           # yaml'daki en üst anahtarla aynı olmalı
         output='screen',
-        parameters=[os.path.join(get_package_share_directory('surus_karar'), 'config', 'mutex_params.yaml'),
-                    surus_parametreleri, {'zed_kullan': zed, 'tabela_kullan': tabela}] + (
-                        [{'yon_tutma': LaunchConfiguration('yon_tutma').perform(context)}]
-                        if LaunchConfiguration('yon_tutma').perform(context) else []),
+        parameters=[mutex_ayari,
+                    surus_parametreleri, {'zed_kullan': zed, 'tabela_kullan': tabela,
+                                         'kacis_aktif': kacis}] + ([{'yon_tutma': yon}] if yon else []),
     ))
 
     # --- Tek pencere: LiDAR (bulut, yelpaze, kutular) + ZED görüntüsü (alan, kutular, karar) ---
@@ -174,6 +231,14 @@ def generate_launch_description():
                               description='ZED 2 ile yaya algila (false: sadece LiDAR)'),
         DeclareLaunchArgument('tabela', default_value=LaunchConfiguration('zed'),
                               description='ZED ile trafik tabelasi algila (best.pt -> /tabela/liste)'),
+        DeclareLaunchArgument('kacis', default_value='false', choices=['true', 'false'],
+                              description='Engelden kaçış planlayıcısını karar düğümüne bağla'),
+        DeclareLaunchArgument('kacis_rotasi', default_value='',
+                              description='Rota dosyası, rota_surus.launch.py tarafından verilir'),
+        DeclareLaunchArgument('kacis_onizleme', default_value='false',
+                              description='Kuru modda ayrı öneri yayınla'),
+        DeclareLaunchArgument('ayrim', default_value='false',
+                              description='ZED + LiDAR sınıflarını ve RViz kutularını yayınla'),
         DeclareLaunchArgument('zed_model', default_value='zed2',
                               description='ZED kamera modeli (zed_wrapper camera_model)'),
         DeclareLaunchArgument('rviz', default_value='true',

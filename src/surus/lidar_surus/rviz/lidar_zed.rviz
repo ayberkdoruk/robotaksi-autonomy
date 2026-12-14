@@ -98,6 +98,64 @@ Visualization Manager:
       Use Fixed Frame: true
       Use rainbow: true
       Value: true
+    - Class: rviz_default_plugins/Marker
+      Enabled: true
+      Name: Acil kalkan
+      Topic:
+        Depth: 1
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /engel/kalkan_yayi
+      Value: true
+    - Class: rviz_default_plugins/Path
+      Enabled: true
+      Name: Referans çizgisi
+      Color: 90; 145; 200
+      Line Style: Billboards
+      Line Width: 0.065
+      Buffer Length: 1
+      Topic:
+        Depth: 1
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /kacis/referans
+      Value: true
+    - Class: rviz_default_plugins/Path
+      Enabled: true
+      Name: Kaçış yolu
+      Color: 30; 255; 75
+      Line Style: Billboards
+      Line Width: 0.065
+      Buffer Length: 1
+      Topic:
+        Depth: 1
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /kacis/yol
+      Value: true
+    - Class: rviz_default_plugins/MarkerArray
+      Enabled: true
+      Name: Geçilen engeller
+      Topic:
+        Depth: 1
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /kacis/gecilen
+      Value: true
+    - Class: rviz_default_plugins/MarkerArray
+      Enabled: true
+      Name: ZED + LiDAR sınıfları
+      Topic:
+        Depth: 1
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /algilama/sinifli_gorsel
+      Value: true
     - Class: rviz_default_plugins/MarkerArray
       Enabled: true
       Name: Yelpaze ve karar

@@ -1,0 +1,16 @@
+engel_ayirici:
+  ros__parameters:
+    zed_x_offset: -0.87   # kameranın LiDAR çerçevesindeki konumu (metre)
+    zed_y_offset: 0.0
+    zed_z_offset: 0.64
+    zed_yaw_offset: 0.0   # derece, pozitif sol
+    zed_guvenilir_yari_aci: 45.0
+    min_menzil: 0.5
+    maks_menzil: 12.0
+    esleme_mesafesi: 1.2
+    yakin_esleme_mesafesi: 2.0
+    acisal_esik: 6.0
+    yaya_hafizasi: 0.8
+    esleme_suresi: 0.3
+    kamera_zaman_asimi: 0.5
+    od_image_width: 1280  # ZED kutuları tam genişlikte, CameraInfo 640 olabilir. 0: CameraInfo.width

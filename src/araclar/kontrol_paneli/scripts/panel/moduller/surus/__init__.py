@@ -1,13 +1,12 @@
 """
 Otonom Sürüş: sistemi başlat / durdur, başlatma adımlarını izle, rotasız ya da rota ile sürüşü yönet.
 
-  Rotasız : lidar_surus.launch.py (düz git, engelde dur)
-  Rota ile: rota_surus.launch.py  (lidar_surus + lokalizasyon + rota_takip)
+Her iki modda da kaçış seçilebilir. Seçildiğinde direksiyon isteğini kaçış planlayıcısı verir.
 Araç açılışta FRENDEDİR. "Sürüşü başlat" = mutex_node surus_aktif:=true (onaylı),
 "Frene al" = surus_aktif:=false (onaysız, anında). Asıl acil durdurma: kumandada SWA → MANUEL.
 
-Direksiyon: ölçülen teker açısı YOK (sensör yok). Gösterilen: rota takipçisinin İSTEDİĞİ açı
-(/rota/komut, sadece rota modunda), ondan HESAPLANAN servo değeri (/arac/komut) ve Teensy'ye
+Direksiyon: ölçülen teker açısı YOK (sensör yok). Gösterilen: takipçi veya kaçış planlayıcısının
+İSTEDİĞİ açı (/rota/komut), HESAPLANAN servo değeri (/arac/komut) ve Teensy'ye
 GİDEN değer (/arac/gonderilen; seri düğüm 2 birimden az farkı göndermez).
 """
 
@@ -19,9 +18,10 @@ from ament_index_python.packages import get_package_share_directory
 from geometry_msgs.msg import PoseStamped, PoseWithCovarianceStamped
 from python_qt_binding.QtCore import Qt
 from python_qt_binding.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout,
-                                         QScrollArea, QVBoxLayout, QWidget)
+                                         QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
 from robotaksi_baslat import olculer as olcu_hesabi
-from robotaksi_msgs.msg import AracKomutu, EngelDurumu, KameraAlanDurumu, NesneDizisi, RotaKomutu, TabelaDizisi
+from robotaksi_msgs.msg import (AcilKalkan, AracKomutu, EngelDurumu, KameraAlanDurumu, NesneDizisi, RotaKomutu,
+                                SinifliNesneDizisi, TabelaDizisi)
 from sensor_msgs.msg import PointCloud2
 from std_msgs.msg import Bool, String
 
@@ -55,8 +55,11 @@ class SurusModulu(Modul):
         r = s.ros
         r.abone("lidar", PointCloud2, LIDAR_KONU, "sensor", raw=True)
         r.abone("engel", EngelDurumu, "/engel/durum")
+        r.abone("kalkan", AcilKalkan, "/engel/acil_kalkan")
         r.abone("nesne", NesneDizisi, "/nesne/liste")
         r.abone("zed", KameraAlanDurumu, "/zed_alan/durum")
+        r.abone("ayrim", SinifliNesneDizisi, "/algilama/sinifli_nesneler")
+        r.abone("kacis", String, "/kacis/durum")
         r.abone("tabela", TabelaDizisi, "/tabela/liste")
         r.abone("baglanti", Bool, "/arac/baglanti", "kalici")
         r.abone("otonom", Bool, "/arac/otonom", "kalici")
@@ -119,9 +122,9 @@ class SurusModulu(Modul):
         self.hazirlik = QWidget()               # sistem kapalıyken: seçimler
         h = QVBoxLayout(self.hazirlik)
         h.setContentsMargins(0, 0, 0, 0)
-        h.setSpacing(8)
+        h.setSpacing(6)
         sat = QHBoxLayout()
-        self.r_rotasiz = parca("Rotasız", "Düz git, engelde dur")
+        self.r_rotasiz = parca("Rotasız", "Kalkış doğrultusunu izle")
         self.r_rota = parca("Rota ile", "Kayıtlı haritada çizilmiş rotayı izle")
         self.r_rotasiz.setChecked(True)
         grup = QButtonGroup(w)
@@ -140,31 +143,41 @@ class SurusModulu(Modul):
         self.c_harita = QComboBox()
         self.c_harita.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.c_harita.currentIndexChanged.connect(lambda _i: self._harita_secildi())
-        ra.addWidget(self.c_harita, 1, 0)
-        ra.addWidget(etiket("Rota", "soluk"), 2, 0)
+        ra.addWidget(self.c_harita, 0, 1)
+        ra.addWidget(etiket("Rota", "soluk"), 1, 0)
         self.c_rota = QComboBox()
         self.c_rota.currentIndexChanged.connect(lambda _i: self._rota_secildi())
-        ra.addWidget(self.c_rota, 3, 0)
+        ra.addWidget(self.c_rota, 1, 1)
+        ra.setColumnStretch(1, 1)
         h.addWidget(self.rota_alani)
         h.addWidget(ayrac())
         self.c_lidar = QCheckBox("LiDAR + algılama (zorunlu)")
-        self.c_arac = QCheckBox("Araç bağlantısı / Teensy (zorunlu)")
+        self.c_arac = QCheckBox("Kuru deneme · Teensy’ye yazılmaz" if self.s.kuru else "Araç bağlantısı / Teensy (zorunlu)")
         for c in (self.c_lidar, self.c_arac):
             c.setChecked(True)
             c.setEnabled(False)
         self.c_zed = QCheckBox("ZED yaya algılama")
         self.c_zed.setChecked(True)
         self.c_zed.setToolTip("ZED takılı değilken seçersen ZED adımı geçmez ve sistem hazır olmaz")
+        self.c_ayrim = QCheckBox("Yaya–engel ayrımı (ZED + LiDAR)")
+        self.c_ayrim.setToolTip("ZED yaya algılama gerektirir. Sınıfları panelde ve RViz’de gösterir. "
+                                "Kaçış seçilmezse araç engelin önünde durur.")
+        self.c_kacis = QCheckBox("Engelden kaçış (ZED + LiDAR)")
+        self.c_kacis.setToolTip("ZED yaya algılama gerektirir. Ayrımı açar ve uygun engelde "
+                               "direksiyon önerisini karar düğümüne gönderir. Saha testi bekleniyor.")
+        self.c_kacis.toggled.connect(self._kacis_degisti)
+        self.c_ayrim.toggled.connect(self._mod_degisti)
+        self.c_zed.toggled.connect(self._zed_degisti)
         self.c_tabela = QCheckBox("ZED tabela algılama (YOLO)")
         self.c_tabela.setChecked(True)
-        self.c_tabela.setToolTip("5 karede doğrulanan yakın tabela fren ister. Durduran tabela kaybolunca kalkış beklemesi başlar.")
+        self.c_tabela.setToolTip("Dur, Yaya geçidi, Kırmızı ışık ve Taşıt giremez fren isteyebilir.\n"
+                                 "Yeşil ışık, yön ve park tabelaları fren istemez.")
         self.c_rviz = QCheckBox("RViz")
         self.c_rviz.setChecked(True)
-        for c in (self.c_lidar, self.c_arac, self.c_zed, self.c_tabela, self.c_rviz):
+        for c in (self.c_lidar, self.c_arac, self.c_zed, self.c_ayrim, self.c_kacis, self.c_tabela, self.c_rviz):
             h.addWidget(c)
-        h.addWidget(etiket("Sürüşte IMU kullanılmıyor, araçta enkoder yok.", "silik", kaydir=True))
         k1.icerik.addWidget(self.hazirlik)
-        self.ozet = DegerTablosu(["Mod", "Rota", "Harita", "Sensörler"])     # sistem açıkken: seçilenler
+        self.ozet = DegerTablosu(["Mod", "Rota", "Harita", "Takip", "Konum", "Sensörler"])
         self.ozet.hide()
         k1.icerik.addWidget(self.ozet)
         self.e_eksik = etiket(rol="hata_kutu", kaydir=True)
@@ -175,6 +188,7 @@ class SurusModulu(Modul):
         sol.addWidget(k1)
 
         self.k_adim = Kart("Başlatma adımları")
+        self.k_adim.hide()
         ic = QWidget()
         icd = QVBoxLayout(ic)
         icd.setContentsMargins(0, 0, 6, 0)
@@ -196,6 +210,7 @@ class SurusModulu(Modul):
 
         # --- sağ: görünüm (harita / aracın önü) ve sürüş ---
         k2 = Kart()
+        k2.icerik.setSpacing(6)
         bas = QHBoxLayout()
         self.e_gorunum = etiket("", "kart_baslik")
         bas.addWidget(self.e_gorunum)
@@ -206,13 +221,20 @@ class SurusModulu(Modul):
         bas.addWidget(self.b_konum)
         k2.icerik.addLayout(bas)
         self.tuval = HaritaTuvali()
+        self.tuval.setMinimumHeight(150)
         self.tuval.konum_secildi.connect(self._baslangic_secildi)
-        k2.icerik.addWidget(self.tuval, 1)
+        self.gorunum = QStackedWidget()
+        self.gorunum.addWidget(self.tuval)
         self.on = OnTuvali()
-        k2.icerik.addWidget(self.on, 1)
-        self.tablo = DegerTablosu(["Tabela", "Rota", "Konum"])
+        self.on.setMinimumHeight(150)
+        self.gorunum.addWidget(self.on)
+        k2.icerik.addWidget(self.gorunum, 1)
+        self.tablo = DegerTablosu(["Kaçış", "Önizleme", "Kalkan", "Ayrım", "Tabela"])
+        for ad in ("Kaçış", "Önizleme", "Kalkan", "Ayrım"):
+            self.tablo.satir_goster(ad, False)
         self.direksiyon = DireksiyonGostergesi()
-        self.direksiyon.setToolTip("Dolu daire: Teensy'ye giden değer. Üçgen: hesaplanan komut (histerezisten önce).\n"
+        self.direksiyon.setToolTip("Kuru denemede gösterilen çıkış Teensy’ye gönderilmez." if self.s.kuru else
+                                   "Dolu daire Teensy’ye giden değeri, üçgen hesaplanan komutu gösterir.\n"
                                    + DIREKSIYON_NOTU)
         k2.icerik.addWidget(self.direksiyon)
         alt = QHBoxLayout()
@@ -259,14 +281,21 @@ class SurusModulu(Modul):
 
     def _mod_degisti(self):
         rota = self._rota_modu()
-        for x in (self.rota_alani, self.tuval, self.b_konum):
+        for x in (self.rota_alani, self.b_konum):
             x.setVisible(rota)
-        self.on.setVisible(not rota)
-        for ad in ("Rota", "Konum"):
-            self.tablo.satir_goster(ad, rota)
-        self.e_gorunum.setText("Harita ve rota" if rota else "Aracın önü")
-        self.e_mod.setText("Haritada konumunu bulur, rotayı izler, engelde durur." if rota else
-                           "Düz gider, engelde durur.")
+        self.gorunum.setCurrentWidget(self.tuval if rota else self.on)
+        kacis = self.c_kacis.isChecked()
+        self.ozet.satir_goster("Takip", rota and not kacis)
+        self.ozet.satir_goster("Konum", rota)
+        baslik = "Düz LiDAR koridoru" + (" · eşikler normal sürüşte ve engel izlemede" if kacis else "")
+        self.e_gorunum.setText("Harita ve rota" if rota else baslik)
+        yol = "Rotayı izler" if rota else "Düz gider"
+        if kacis:
+            self.e_mod.setText(yol + ", uygunsa engeli geçer. Yaya için durur.")
+        elif self.s.kuru and self.c_ayrim.isChecked():
+            self.e_mod.setText("Engelde durur. Kaçış planı yalnızca önizlenir.")
+        else:
+            self.e_mod.setText(yol + ", engelde durur.")
 
     def _haritalari_doldur(self):
         onceki = self.c_harita.currentData()
@@ -318,16 +347,34 @@ class SurusModulu(Modul):
                 pass
         self.tuval.noktalar_ayarla([])
 
+    def _zed_degisti(self, acik):
+        if not acik:
+            self.c_kacis.setChecked(False)
+            self.c_ayrim.setChecked(False)
+        self.c_kacis.setEnabled(acik)
+        self.c_ayrim.setEnabled(acik and not self.c_kacis.isChecked())
+
+    def _kacis_degisti(self, acik):
+        if acik:
+            self._onceki_ayrim = self.c_ayrim.isChecked()
+            self.c_ayrim.setChecked(True)
+        else:
+            self.c_ayrim.setChecked(self._onceki_ayrim)
+        self.c_ayrim.setEnabled(self.c_zed.isChecked() and not acik)
+        self._mod_degisti()
+
     def _secim(self):
         rota = self._rota_modu()
         harita, ad = self.c_harita.currentData(), self.c_rota.currentData()
         return {"rota": self.s.depo.rota_yolu(harita, ad) if rota and harita and ad else (None if not rota else ""),
                 "rota_adi": ad if rota else None, "harita": harita if rota else None,
                 "nokta": len(self.tuval.noktalar), "zed": self.c_zed.isChecked(),
+                "ayrim": self.c_ayrim.isChecked(), "kacis": self.c_kacis.isChecked(),
                 "tabela": self.c_tabela.isChecked(), "rviz": self.c_rviz.isChecked()}
 
     def _secim_metni(self, secim):
-        return "Rota ile" if secim["rota"] is not None else "Rotasız (düz git, engelde dur)"
+        mod = "Rota ile" if secim["rota"] is not None else "Rotasız"
+        return mod + (" · Engelden kaçış" if secim["kacis"] else " · Engelde dur")
 
     # =====================================================================
     # Sistem
@@ -352,6 +399,10 @@ class SurusModulu(Modul):
         sensorler = ["LiDAR + algılama", "Teensy" + (" (kuru: yazılmaz)" if self.s.kuru else "")]
         if secim["zed"]:
             sensorler.append("ZED yaya algılama")
+        if secim["kacis"]:
+            sensorler.append("Engel ayrımı ve kaçış planlayıcısı")
+        elif secim["ayrim"]:
+            sensorler.append("Yaya–engel ayrımı ve kaçış önizlemesi" if self.s.kuru else "Yaya–engel ayrımı (izleme)")
         if secim["tabela"]:
             sensorler.append("ZED tabela algılama")
         satirlar = [("Mod", self._secim_metni(secim))]
@@ -361,6 +412,9 @@ class SurusModulu(Modul):
                      ("Kontrol edildi", "paketler, araç ölçüleri" + (", tabela modeli" if secim["tabela"] else "")
                       + (", harita ve rota" if secim["rota"] else ""))]
         uyarilar = ["Araç açılışta FRENDEDİR; hareket için ayrıca 'Sürüşü başlat' gerekir."]
+        if secim["kacis"] and not self.s.kuru:
+            uyarilar.append("Deneysel kaçış açık. Araç engelin çevresinden dönebilir. "
+                            "Kamera ile saha doğrulaması ve tampon ölçüleri henüz tamamlanmadı.")
         if not secim["zed"]:
             uyarilar.append("ZED yaya algılama kapalı. LiDAR yol üzerindeki cisimleri engel olarak izler.")
         if self.s.kayittan:
@@ -368,7 +422,8 @@ class SurusModulu(Modul):
         if not onay_iste(self.s.pencere, "Sistemi başlat", satirlar, uyarilar=uyarilar, onay_metni="Sistemi başlat"):
             return
         cmd = komut.olustur(
-            secim["rota"], secim["harita"], secim["zed"], secim["tabela"], secim["rviz"], self.s.kuru, self.s.kayittan)
+            secim["rota"], secim["harita"], secim["zed"], secim["tabela"], secim["rviz"],
+            self.s.kuru, self.s.kayittan, ayrim=secim["ayrim"], kacis=secim["kacis"])
 
         def bitti(basladi, neden):
             if not basladi:
@@ -377,8 +432,8 @@ class SurusModulu(Modul):
                 return
             self.secim, self.mesaj, self.cokme, self.istek = secim, "", "", None
             self._son_durus, self._gitmiyor = "", 0
-            for k in ("lidar", "engel", "nesne", "zed", "tabela", "baglanti", "otonom", "surus_durum", "lok_durum",
-                      "lok_poz", "rota_komut", "rota_durum", "arac_komut", "gonderilen"):
+            for k in ("lidar", "engel", "kalkan", "nesne", "zed", "ayrim", "kacis", "tabela", "baglanti", "otonom",
+                      "surus_durum", "lok_durum", "lok_poz", "rota_komut", "rota_durum", "arac_komut", "gonderilen"):
                 self.s.ros.unut(k)     # önceki açılışın değerleri karışmasın
             self.takip.baslat(adimlar.olustur(self.s, self.s.sistem.surec("surus"), secim))
 
@@ -504,7 +559,7 @@ class SurusModulu(Modul):
         self.ozet.setVisible(calisiyor and self.secim is not None)
         if calisiyor and self.secim:
             rota = self.secim["rota"] is not None
-            self.ozet.ayarla("Mod", "Rota ile" if rota else "Rotasız")
+            self.ozet.ayarla("Mod", self._secim_metni(self.secim))
             for ad, deger in (("Rota", self.secim["rota_adi"]), ("Harita", os.path.basename(self.secim["harita"] or ""))):
                 self.ozet.satir_goster(ad, rota)
                 self.ozet.ayarla(ad, deger or "")
@@ -536,25 +591,26 @@ class SurusModulu(Modul):
             self.e_ayrinti.setText("")
 
         # karar şeridi ve aracın önü
-        engel = ros.son("engel") if calisiyor and ros.taze("engel", 1.0) else None
+        engel = ros.son("engel") if calisiyor and ros.taze("engel", 0.5) else None
         self._karar_goster(ros, calisiyor, duruyor, engel)
-        self._on_goster(calisiyor, engel)
+        manevra = self._plan_goster(ros, calisiyor)
+        self._on_goster(calisiyor, engel, manevra)
         self._direksiyon_goster(ros, calisiyor)
+        self._ayrim_goster(ros, calisiyor)
         self._tabela_goster(ros, calisiyor)
+        if rota_calisiyor and not self.secim["kacis"]:
+            rd = ros.son("rota_durum") if ros.taze("rota_durum", 0.5) else None
+            self.ozet.ayarla("Takip", rd.data if rd else tema.renkli("—", "silik"))
         if rota_calisiyor:
-            rd, ld = ros.son("rota_durum"), ros.son("lok_durum")
-            self.tablo.ayarla("Rota", rd.data if rd and ros.taze("rota_durum", 1.0) else tema.renkli("—", "silik"))
-            self.tablo.ayarla("Konum", ld.data[:80] if ld and ros.taze("lok_durum", 2.0) else tema.renkli("—", "silik"))
+            ld = ros.son("lok_durum") if ros.taze("lok_durum", 0.5) else None
+            self.ozet.ayarla("Konum", ld.data[:80] if ld else tema.renkli("—", "silik"))
             poz = ros.son("lok_poz")
-            if poz and ros.taze("lok_poz", 1.0):
+            if ld and ld.data.startswith("TAMAM") and poz and ros.taze("lok_poz", 0.5):
                 self.tuval.arac_ayarla(poz.pose.position.x, poz.pose.position.y, _yaw(poz.pose.orientation))
             else:
                 self.tuval.arac_ayarla()
-        else:
-            self.tablo.ayarla("Rota", tema.renkli("rotasız" if calisiyor else "—", "silik"))
-            self.tablo.ayarla("Konum", tema.renkli("—", "silik"))
-            if self.tuval.arac is not None:
-                self.tuval.arac_ayarla()
+        elif self.tuval.arac is not None:
+            self.tuval.arac_ayarla()
 
         if self.istek and self.istek[0].yokla():
             istek, deger = self.istek
@@ -568,7 +624,40 @@ class SurusModulu(Modul):
         self.b_gaz.setEnabled(calisiyor and not duruyor and self.takip.hazir() and not self._surus_aktif()
                               and not bekliyor)
         self.b_fren.setEnabled(calisiyor and not duruyor and not bekliyor)
-        self.e_mesaj.setText(self.mesaj or tema.renkli(DIREKSIYON_NOTU, "silik"))
+        not_metni = "Kuru deneme · Komutlar Teensy’ye gönderilmez." if self.s.kuru else DIREKSIYON_NOTU
+        self.e_mesaj.setText(self.mesaj or tema.renkli(not_metni, "soluk"))
+
+    def _plan_goster(self, ros, calisiyor):
+        kacis = bool(calisiyor and self.secim and self.secim["kacis"])
+        onizleme = bool(calisiyor and self.secim and self.s.kuru and self.secim["ayrim"] and not kacis)
+        self.tablo.satir_goster("Kaçış", kacis)
+        self.tablo.satir_goster("Önizleme", onizleme)
+        self.tablo.satir_goster("Kalkan", kacis or onizleme)
+        if not (kacis or onizleme):
+            return False
+
+        ad, sebep = "", ""
+        if kacis:
+            rk = ros.son("rota_komut") if ros.taze("rota_komut", 0.5) else None
+            if rk:
+                ad, sebep = rk.kacis_durumu, rk.sebep
+        elif ros.taze("kacis", 0.5):
+            durum = ros.son("kacis")
+            if durum:
+                ad, _, sebep = durum.data.partition(" ")
+        metin = aciklama.PLAN.get(ad, "Plan geçersiz" if ad else "Veri bekleniyor")
+        if sebep:
+            metin += " · " + sebep
+        if onizleme:
+            metin = "Öneri kararı etkilemez · " + metin
+        self.tablo.ayarla("Kaçış" if kacis else "Önizleme", tema.renkli(metin, "yazi"))
+
+        manevra = kacis and ad in ("KACISTA", "DONUSTE")
+        metin, renk = aciklama.kalkan(ros.son("kalkan") if ros.taze("kalkan", 0.5) else None)
+        if manevra:
+            metin += " · Manevrada kalkan ve yaya denetimi"
+        self.tablo.ayarla("Kalkan", tema.renkli(metin, renk, kalin=renk == "hata"))
+        return manevra
 
     def _karar_goster(self, ros, calisiyor, duruyor, engel):
         m = ros.son("surus_durum")
@@ -578,7 +667,7 @@ class SurusModulu(Modul):
         if duruyor:
             self.serit.ayarla("frende", "Kapanıyor", "Araç frene alınıyor.")
             return
-        if not (m and m.data and ros.taze("surus_durum", 1.0)):
+        if not (m and m.data and ros.taze("surus_durum", 0.5)):
             self.serit.ayarla("kapali", "Karar bekleniyor", "Sürüş düğümünden veri gelmiyor.")
             return
         def taze(anahtar, sure=0.5):
@@ -602,10 +691,10 @@ class SurusModulu(Modul):
                      "Karar git, vites değişimi için frende bekleniyor.")
         elif bagli and not bagli.data and not self.s.kuru:
             neden = "Teensy bağlı değil, komut araca gitmiyor. " + neden
-        rota = self.secim is not None and self.secim["rota"] is not None
+        rota = self.secim is not None and (self.secim["rota"] is not None or self.secim["kacis"])
         self.serit.ayarla(renk, yazi, neden, aciklama.direksiyon(ad, yon_eki, taze("rota_komut"), rota))
 
-    def _on_goster(self, calisiyor, engel):
+    def _on_goster(self, calisiyor, engel, manevra):
         o = self._olculer
         if not o:
             self.on.alan_ayarla(None)
@@ -614,7 +703,7 @@ class SurusModulu(Modul):
             "durma_boslugu": o.get("durma_boslugu", 2.0), "dikkat_boslugu": o.get("dikkat_boslugu", 4.0),
             "koridor": 2.0 * (max(o["lidar_sol_kenar"], o["lidar_sag_kenar"]) + o.get("yan_pay", 0.35))}
         self.on.alan_ayarla(Alan(o["lidar_on_tampon"], o["lidar_sol_kenar"], o["lidar_sag_kenar"],
-                                 c["durma_boslugu"], c["dikkat_boslugu"], c["koridor"], o["lidar_yukseklik"]))
+                                 c["durma_boslugu"], c["dikkat_boslugu"], c["koridor"], o["lidar_yukseklik"], manevra))
         if not calisiyor:
             self.on.engel_ayarla(None)
         elif engel is None:
@@ -622,7 +711,7 @@ class SurusModulu(Modul):
         elif engel.kor:
             self.on.engel_ayarla(None, "LiDAR kör: önde zemin görülmüyor")
         elif engel.engel_var:
-            seviye = {EngelDurumu.DUR: "dur", EngelDurumu.DIKKAT: "dikkat"}.get(engel.durum, "")
+            seviye = "" if manevra else {EngelDurumu.DUR: "dur", EngelDurumu.DIKKAT: "dikkat"}.get(engel.durum, "")
             self.on.engel_ayarla((engel.engel_noktasi.x, engel.engel_noktasi.y, seviye))
         else:
             self.on.engel_ayarla(None, "Koridorda engel yok")
@@ -634,18 +723,38 @@ class SurusModulu(Modul):
 
         hesaplanan, giden = deger("arac_komut"), deger("gonderilen")
         parca = []
-        if calisiyor and self.secim and self.secim["rota"] is not None:
+        if calisiyor and self.secim and (self.secim["rota"] is not None or self.secim["kacis"]):
             rk = ros.son("rota_komut") if ros.taze("rota_komut", 0.5) else None
-            if rk is None or rk.dur:
-                parca.append("Rotanın istediği: —")
-            else:
-                d = rk.direksiyon_derece
-                yon = "düz" if abs(d) < 0.05 else f"{abs(d):.1f}° {'sola' if d > 0 else 'sağa'}"
-                parca.append(f"Rotanın istediği: {yon}")
-        for yazi, v in (("hesaplanan", hesaplanan), ("Teensy'ye giden", giden)):
+            kaynak = "Kaçış" if self.secim["kacis"] else "Rota"
+            gecerli = rk and rk.kacis_durumu not in ("VERI_YOK", "BEKLIYOR")
+            yon = aciklama.aci(rk.direksiyon_derece if gecerli else None)
+            parca.append(f"{kaynak} isteği: {yon}")
+        for yazi, v in (("hesaplanan", hesaplanan), ("kuru çıkış" if self.s.kuru else "Teensy'ye giden", giden)):
             parca.append(f"{yazi}: {'—' if v is None else v}")
         metin = "  ·  ".join(parca)
         self.direksiyon.ayarla(self._duz, hesaplanan, giden, metin[0].upper() + metin[1:])
+
+    def _ayrim_goster(self, ros, calisiyor):
+        goster = bool(calisiyor and self.secim and self.secim["ayrim"])
+        self.tablo.satir_goster("Ayrım", goster)
+        if not goster:
+            return
+        liste = adimlar.ayrim_listesi(ros)
+        if liste is None:
+            metin = tema.renkli("Güncel ayrım verisi bekleniyor", "soluk")
+        else:
+            parcalar = []
+            if not liste.kamera_gecerli:
+                parcalar.append(tema.renkli("Kamera verisi geçersiz", "uyari", kalin=True))
+            elif liste.konumsuz_yaya:
+                parcalar.append(tema.renkli("Yaya konumu belirlenemedi", "hata", kalin=True))
+            for sinif, renk in (("yaya", "hata"), ("engel", "uyari"), ("belirsiz", "soluk")):
+                sayi = sum(k.sinif == sinif for k in liste.nesneler)
+                if sayi:
+                    ek = " (hafızada)" if sinif == "yaya" and not liste.kamera_gecerli else ""
+                    parcalar.append(tema.renkli(f"{sayi} {sinif}{ek}", renk, kalin=True))
+            metin = "  ·  ".join(parcalar) or tema.renkli("Nesne algılanmadı", "soluk")
+        self.tablo.ayarla("Ayrım", metin)
 
     def _tabela_goster(self, ros, calisiyor):
         if not calisiyor or not self.secim:
@@ -654,7 +763,7 @@ class SurusModulu(Modul):
         if not self.secim["tabela"]:
             self.tablo.ayarla("Tabela", tema.renkli("seçilmedi", "silik"))
             return
-        if not ros.taze("tabela", 2.0):
+        if not ros.taze("tabela", 0.5):
             self.tablo.ayarla("Tabela", tema.renkli("veri bekleniyor…", "soluk"))
             return
         m = ros.son("tabela")

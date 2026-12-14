@@ -9,6 +9,7 @@
 // =============================================================================
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 
 #include <pcl/point_cloud.h>
@@ -19,6 +20,18 @@ namespace nesne
 
 using Nokta = pcl::PointXYZ;
 using Bulut = pcl::PointCloud<Nokta>;
+
+inline float carpismaSuresi(
+  float mesafe, float yaklasma_hizi, float yakin_x, float lidar_on_tampon)
+{
+  if (!std::isfinite(mesafe) || !std::isfinite(yaklasma_hizi) ||
+    !std::isfinite(yakin_x) || !std::isfinite(lidar_on_tampon) || yaklasma_hizi <= 0.05f)
+  {
+    return -1.0f;
+  }
+  const float ofset = yakin_x >= 0.0f ? std::max(0.0f, lidar_on_tampon) : 0.0f;
+  return std::max(0.0f, mesafe - ofset) / yaklasma_hizi;
+}
 
 // Zemin düzlemi:  a*x + b*y + c*z + d = 0
 // (a, b, c) birim uzunlukta ve yukarı bakar (c > 0). Bu sayede bir noktayı

@@ -1,5 +1,5 @@
 """
-Araç Ayarları: durma / dikkat mesafesi, yol koridoru, yeniden kalkış süresi.
+Araç Ayarları: düz LiDAR koridoru, kalkış beklemesi ve ZED tabelaları.
 
   Kaydet                 → arac_olculeri.yaml (bir sonraki sistem başlatmada geçerli)
   Çalışan sisteme uygula → dosyadaki değerler çalışan engel_node / nesne_node / mutex_node'a
@@ -18,7 +18,7 @@ from ...gorunum import tema
 from ...gorunum.bilesenler import Kart, ayrac, dugme, etiket
 from ...gorunum.on_tuvali import Alan, OnTuvali
 from . import dosya
-from .tanimlar import AYARLAR, KORIDOR, alt_sinir
+from .tanimlar import AYARLAR, KORIDOR, SURUS_AYARLARI, TABELA_AYARLARI, alt_sinir
 
 CANLI_HEDEFLER = ("engel_node", "nesne_node", "mutex_node")
 
@@ -32,7 +32,7 @@ class AyarlarModulu(Modul):
         s.ros.abone("surus_durum", String, "/mutex_node/durum")
         self.dosya = dosya.yol()
         self.o = {}               # dosyadaki ölçüler (ham)
-        self.kayitli = {}         # dosyadaki 4 değer
+        self.kayitli = {}         # dosyadaki değerler
         self.calisan = None       # çalışan sistemin açılıştaki / son uygulanan değerleri
         self.istekler = []        # bekleyen canlı uygulama: [(düğüm, ParamIstegi)]
         self.mesaj = ""
@@ -40,20 +40,11 @@ class AyarlarModulu(Modul):
         s.sistem.degisti.connect(self._sistem_degisti)
 
     # ---------------- ekran ----------------
-    def ekran(self):
-        if self._ekran:
-            return self._ekran
-        w = QWidget()
-        dis = QHBoxLayout(w)
-        dis.setContentsMargins(16, 14, 16, 14)
-        dis.setSpacing(12)
-        k = Kart("Sürüş ayarları")
-        k.setFixedWidth(560)
+    def _alanlar(self, ayarlar):
         g = QGridLayout()
         g.setHorizontalSpacing(10)
         g.setVerticalSpacing(4)
-        self.kutular, self.simdiki = {}, {}
-        for i, a in enumerate(AYARLAR):
+        for i, a in enumerate(ayarlar):
             s = 4 * i
             g.addWidget(etiket(a.ad, "ad"), s, 0)
             kutu = QDoubleSpinBox()
@@ -72,46 +63,67 @@ class AyarlarModulu(Modul):
             g.addWidget(etiket(a.aciklama, "soluk", kaydir=True), s + 1, 0)
             self.simdiki[a.anahtar] = etiket(rol="silik")
             g.addWidget(self.simdiki[a.anahtar], s + 2, 0)
-            if a is not AYARLAR[-1]:
+            if a is not ayarlar[-1]:
                 g.addWidget(ayrac(), s + 3, 0, 1, 2)
-                g.setRowMinimumHeight(s + 3, 18)
+                g.setRowMinimumHeight(s + 3, 8)
         g.setColumnStretch(0, 1)
-        k.icerik.addLayout(g)
-        k.icerik.addSpacing(6)
+        return g
 
+    def ekran(self):
+        if self._ekran:
+            return self._ekran
+        w = QWidget()
+        dis = QVBoxLayout(w)
+        dis.setContentsMargins(16, 14, 16, 14)
+        dis.setSpacing(12)
+        self.kutular, self.simdiki = {}, {}
+        govde = QWidget()
+        sutunlar = QHBoxLayout(govde)
+        sutunlar.setContentsMargins(0, 0, 0, 0)
+        sutunlar.setSpacing(12)
+        k = Kart("LiDAR ve kalkış")
+        k.icerik.addLayout(self._alanlar(SURUS_AYARLARI), 1)
+        k.icerik.addWidget(ayrac())
+        k.icerik.addWidget(etiket("Engelden kaçış", "ad"))
+        k.icerik.addWidget(etiket(
+            "Düz koridorun DUR ve DİKKAT eşikleri normal sürüşte ve engeli izlerken geçerlidir. "
+            "Araç engelin yanından geçerken ve rotaya dönerken bu eşikleri kullanmaz. "
+            "Acil kalkan ve yaya denetimi çalışmaya devam eder.", "soluk", kaydir=True))
+        sutunlar.addWidget(k, 4)
+
+        sag = QVBoxLayout()
+        onizleme = Kart("Düz LiDAR koridoru")
+        self.on = OnTuvali()
+        onizleme.icerik.addWidget(self.on, 1)
         self.hesap = etiket(rol="silik", kaydir=True)
+        onizleme.icerik.addWidget(self.hesap)
+        sag.addWidget(onizleme, 1)
+        tabela = Kart("ZED tabelaları")
+        tabela.icerik.addLayout(self._alanlar(TABELA_AYARLARI))
+        sag.addWidget(tabela)
+        sutunlar.addLayout(sag, 5)
+        kaydirma = QScrollArea()
+        kaydirma.setWidgetResizable(True)
+        kaydirma.setWidget(govde)
+        dis.addWidget(kaydirma, 1)
+
         self.hata = etiket(rol="hata_kutu", kaydir=True)
         self.hata.hide()
-        k.icerik.addWidget(self.hata)
-        e = etiket("Dosya: robotaksi_baslat/config/arac_olculeri.yaml", "silik")
-        e.setToolTip(self.dosya)
-        k.icerik.addWidget(e)
+        dis.addWidget(self.hata)
 
         alt = QHBoxLayout()
+        e = etiket("robotaksi_baslat/config/arac_olculeri.yaml", "silik")
+        e.setToolTip(self.dosya)
+        alt.addWidget(e)
+        self.durum = etiket(zengin=True, kaydir=True)
+        alt.addWidget(self.durum, 1)
         self.b_geri = dugme("Değişiklikleri geri al", tiklaninca=self._geri_al)
         self.b_kaydet = dugme("Kaydet", "birincil", tiklaninca=self._kaydet)
         self.b_uygula = dugme("Çalışan sisteme uygula", tiklaninca=self._uygula)
         alt.addWidget(self.b_geri)
-        alt.addStretch()
         alt.addWidget(self.b_kaydet)
         alt.addWidget(self.b_uygula)
-        k.icerik.addLayout(alt)
-        self.durum = etiket(zengin=True, kaydir=True)
-        k.icerik.addWidget(self.durum)
-
-        k.icerik.addStretch()
-        kaydirma = QScrollArea()
-        kaydirma.setWidgetResizable(True)
-        kaydirma.setFixedWidth(k.width() + 20)
-        kaydirma.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        kaydirma.setWidget(k)
-        dis.addWidget(kaydirma)
-
-        k2 = Kart("Aracın önü")
-        self.on = OnTuvali()
-        k2.icerik.addWidget(self.on, 1)
-        k2.icerik.addWidget(self.hesap)
-        dis.addWidget(k2, 1)
+        dis.addLayout(alt)
         self._ekran = w
         self._dosyadan_yukle()
         return w
@@ -155,8 +167,8 @@ class AyarlarModulu(Modul):
         on = self.o.get("lidar_on_tampon", 0.0)
         dur = on + yeni["durma_boslugu"]
         dikkat = max(on + yeni["dikkat_boslugu"], dur + 0.5)
-        self.hesap.setText(f"Çizimdeki mesafeler ön tampondan. LiDAR'dan: DUR {dur:.2f} m, DİKKAT {dikkat:.2f} m, "
-                           f"koridor uzunluğu {max(8.0, dikkat + 1.0):.1f} m (ön tampon LiDAR'dan {on:.2f} m önde)")
+        self.hesap.setText(f"LiDAR’dan ön tampona {on:.2f} m, DUR eşiğine {dur:.2f} m, "
+                           f"DİKKAT eşiğine {dikkat:.2f} m. Koridor boyu {max(8.0, dikkat + 1.0):.1f} m.")
         if "lidar_on_tampon" in self.o:
             self.on.alan_ayarla(Alan(on, self.o.get("lidar_sol_kenar", 0.0), self.o.get("lidar_sag_kenar", 0.0),
                                      yeni["durma_boslugu"], yeni["dikkat_boslugu"], yeni[KORIDOR],
@@ -167,7 +179,7 @@ class AyarlarModulu(Modul):
 
     def _surus_frende(self):
         m = self.s.ros.son("surus_durum")
-        return (self.s.sistem.calisiyor("surus") and self.s.ros.taze("surus_durum", 1.0)
+        return (self.s.sistem.calisiyor("surus") and self.s.ros.taze("surus_durum", 0.5)
                 and m is not None and m.data.startswith("BEKLIYOR"))
 
     def _dugmeler(self):

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Tabela Canlı Deneme
+Exec=/usr/bin/python3 /home/ayberk/robotaksi_ws/src/algilama/tabela_algilama/scripts/canli_deneme.py
+Icon=camera-video
+Terminal=false
+Categories=Utility;

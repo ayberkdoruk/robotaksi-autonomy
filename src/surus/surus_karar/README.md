@@ -9,6 +9,24 @@
 /zed_alan/durum (zed_alan_node)┘        └──/mutex_node/durum (karar + sebep)
 ```
 
+## İsteğe bağlı engelden kaçış
+
+Başlatıcıdaki `kacis:=true`, `kacis_aktif` ve `yon_tutma:=rota` ayarlarını birlikte seçer.
+Koşullar arasında çakışma varsa ilk geçerli durum uygulanır.
+
+1. Kapalı sürüş, süre sonu, veri kaybı veya kör sensör, konum veya rota hatası fren ister.
+2. Acil kalkan veya hareketli nesneye çarpışma riski `ACIL_DUR` üretir.
+3. Plan üzerindeki yaya ve konumu bulunamayan yaya `YAYA_DUR` üretir. Normal izleme sırasında düz ZED koridoru da denetlenir.
+4. Geçiş yoksa `KACIS_KAPALI` uygulanır. Ardından tabela ve kalkış beklemesi denetlenir.
+5. Yalnız `NORMAL`, `IZLIYOR`, `KACISTA` ve `DONUSTE` durumlarındaki tutarlı komutlar ilerlemeye izin verir.
+
+Kaçışta kararın durumu, açı ve durma isteği tek bir `RotaKomutu` içindedir.
+Sınıflandırma ve kalkan verisi ayrıca denetlenir. Zaman aşımı en fazla 0,5 saniyedir.
+Kaçış seçimi açılışta yapılır. Kaçış açıkken direksiyon kalibrasyonu ve çarpışma süresi eşiği
+planlayıcı ile tutarlı kalması için çalışma sırasında değiştirilemez.
+
+## Varsayılan sürüş
+
 LiDAR yol üzerindeki cisimleri engel olarak izler. ZED seçiliyse sürüş kararı aşağıdaki gibidir.
 
 | LiDAR | ZED alanı | Araç |

@@ -207,6 +207,7 @@ std::vector<Takipci::Iz> Takipci::guncelle(
     iz.kutu = o.kutu;
     kutuyuYumusat(iz, o.kutu, a.kutu_yumusatma);
     kanitIsle(iz, o.dinamik_kanit, zaman_s, a);
+    iz.kacis_alaninda = o.kacis_alaninda;
     iz.yol_uzerinde = o.yol_uzerinde;
     iz.etiketler.push_back(o.etiket);
     while (static_cast<int>(iz.etiketler.size()) > a.etiket_gecmisi) {
@@ -246,6 +247,7 @@ std::vector<Takipci::Iz> Takipci::guncelle(
     iz.duz = o.kutu;
     iz.etiketler.push_back(o.etiket);
     kanitIsle(iz, o.dinamik_kanit, zaman_s, a);
+    iz.kacis_alaninda = o.kacis_alaninda;
     iz.yol_uzerinde = o.yol_uzerinde;
     iz.ust_uste_gorulme = 1;
     iz.yas = 1;
@@ -262,7 +264,7 @@ std::vector<Takipci::Iz> Takipci::guncelle(
     if (iz.id != 0 && iz.kayip_tur == 0) {
       sonuc.push_back({iz.id, ciktiKutusu(iz, a.kutu_yumusatma), cogunluk(iz.etiketler),
           static_cast<float>(iz.x(2)), static_cast<float>(iz.x(3)), iz.yas, iz.dinamik,
-          iz.yol_uzerinde});
+          iz.kacis_alaninda, iz.yol_uzerinde});
     }
   }
   return sonuc;

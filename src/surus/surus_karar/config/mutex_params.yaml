@@ -5,6 +5,7 @@ mutex_node:
   ros__parameters:
     # Açılışta FREN. Kalkmak için: ros2 param set /mutex_node surus_aktif true
     surus_aktif: false
+    kacis_aktif: false        # yalnız açılışta, launch kacis:=true ile seçilir
 
     # Düz gitmek için direksiyon (Teensy birimi, 25 sol .. 165 sağ). Teensy'ye
     # yuvarlanmadan gider (eski_seri_node; son değerden 2 birimden az farklıysa eskisi kalır).
@@ -23,6 +24,14 @@ mutex_node:
     #   ros2 param set /zed_alan gorus_genisligi 40.0
     # Alanda yaya varken veya seçili kamera körken araç frende kalır.
     zed_kullan: true
+
+    # Tabela algılamayı launch açar. Mesafeler metre, süreler saniyedir.
+    tabela_izleme_mesafesi: 35.0  # en yakın tabelayı bu menzilde bildir
+    tabela_dur_mesafesi: 3.0      # durdurucu sınıflar için ilk fren eşiği
+    tabela_kalkis_bekleme: 2.0    # durdurucu kaybolunca kesintisiz boş kare süresi
+    tabela_dur_siniflari: ["dur", "yayagecidi", "kirmizi_isik", "tasitgiremez"]
+    tabela_gecilebilir_siniflar: ["dur", "yayagecidi"]
+    tabela_dur_suresi: 3.0        # geçilebilir tabela görünürken aktif sürüşte bekleme
 
     # Yol koridorundaki (nesne_node: koridor_genislik x koridor_uzunluk) nesneler için.
     # Mesafeler LiDAR'dan ölçülür. arac_olculeri.yaml doluysa launch nesne_dur_mesafesi ve nesne_dikkat_mesafesi'ni oradan
