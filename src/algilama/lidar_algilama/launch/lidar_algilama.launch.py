@@ -20,6 +20,8 @@ Parametreler şu sırayla yüklenir (sonraki öncekinin üstüne yazar):
 
 import os
 
+import yaml
+
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, LogInfo, OpaqueFunction
@@ -42,6 +44,7 @@ def _kur(context):
     else:
         eylemler.append(LogInfo(msg='Kayitli ayar yok, varsayilan degerler kullaniliyor.'))
 
+    o = None
     olcu_yolu = LaunchConfiguration('arac_olculeri').perform(context)
     if olcu_yolu:
         o = olculeri_oku(olcu_yolu)
@@ -56,6 +59,24 @@ def _kur(context):
             satirlar += [f'  engel_node.{k} = {v}' for k, v in engel.items()]
             satirlar += [f'  nesne_node.{k} = {v}' for k, v in nesne.items()]
             eylemler.append(LogInfo(msg='\n'.join(satirlar)))
+
+    if LaunchConfiguration('kacis_alani_yayinla').perform(context).lower() == 'true':
+        nesne_parametreler.append({'kacis_alani_yayinla': True})
+        kalkan = {'acil_kalkan': True}
+        if o:
+            kalkan.update(lidar_on_tampon=o['lidar_on_tampon'],
+                          arac_yari_genislik=max(o['lidar_sol_kenar'], o['lidar_sag_kenar']))
+        ayar = LaunchConfiguration('direksiyon_ayarlari').perform(context)
+        if ayar:
+            with open(ayar, encoding='utf-8') as f:
+                mutex = yaml.safe_load(f)['mutex_node']['ros__parameters']
+            kalkan.update({k: mutex[k] for k in ('duz_direksiyon', 'rota_birim_derece')})
+        takip = LaunchConfiguration('takip_ayarlari').perform(context)
+        if takip:
+            with open(takip, encoding='utf-8') as f:
+                param = yaml.safe_load(f)['rota_takip']['ros__parameters']
+            kalkan.update({k: param[k] for k in ('dingil_mesafesi', 'lidar_arka_dingil')})
+        engel_parametreler.append(kalkan)
 
     eylemler.append(Node(
         package='lidar_algilama',
@@ -77,6 +98,12 @@ def _kur(context):
 
 def generate_launch_description():
     return LaunchDescription([
+        DeclareLaunchArgument('takip_ayarlari', default_value='',
+                              description='Kalkan ile planlayıcının ortak dingil ölçüleri'),
+        DeclareLaunchArgument('direksiyon_ayarlari', default_value='',
+                              description='Kalkan için mutex_node direksiyon kalibrasyonu (YAML)'),
+        DeclareLaunchArgument('kacis_alani_yayinla', default_value='false',
+                              description='Ayrım için yanlardaki statik nesneleri de yayınla'),
         # "nesne:=false" yazılırsa nesne algılama (kutular) açılmaz
         DeclareLaunchArgument(
             'nesne', default_value='true',

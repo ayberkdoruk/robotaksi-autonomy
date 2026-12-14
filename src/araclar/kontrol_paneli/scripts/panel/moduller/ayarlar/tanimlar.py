@@ -22,30 +22,34 @@ class Ayar:
     etki: str
 
 
-AYARLAR = [
-    Ayar("tabela_izleme_mesafesi", "Tabelayı izlemeye başla", "m", 0.3, 35.0, 0.5, 1, 35.0,
-         "ZED’in ölçtüğü en yakın tabela bu mesafeye girince sürüş kararında gösterilir.",
-         "İzleme mesafesi büyüdükçe sürücü tabelayı karar şeridinde daha erken görür."),
-    Ayar("tabela_dur_mesafesi", "Tabelada fren mesafesi", "m", 0.3, 35.0, 0.1, 1, 3.0,
-         "Herhangi bir tabela ZED kameraya bu kadar yaklaştığında fren istenir.",
-         "Büyütünce tabela daha uzaktayken fren istenir."),
-    Ayar("tabela_kalkis_bekleme", "Tabela sonrası bekleme", "sn", 0.1, 35.0, 0.1, 1, 2.0,
-         "Durduran tabela kaybolduktan sonra kamera bu süre boyunca güncel kare göndermeli.",
-         "Yeni bir yakın tabela doğrulanırsa bekleme yeniden başlar."),
-    Ayar("durma_boslugu", "Durma mesafesi", "m", 1.0, 10.0, 0.1, 2, 3.0,
-         "Engel ya da yaya ön tampona bu kadar yaklaşınca araç durur (fren).",
-         "Büyütünce araç engelden daha uzakta durur; küçültünce engele daha çok yaklaşır."),
-    Ayar("dikkat_boslugu", "Dikkat mesafesi", "m", 1.5, 20.0, 0.1, 2, 5.0,
-         "Engel ön tampona bu kadar yaklaşınca DİKKAT bildirilir. En az durma mesafesi + 0.5 m.",
-         "DİKKAT bölgesi büyür ya da küçülür; aracın durma noktası değişmez."),
-    Ayar(KORIDOR, "Yol koridoru genişliği", "m", 1.25, 4.0, 0.05, 2, 1.95,
-         "Aracın önünde izlenen şeridin toplam genişliği. Sadece bu şeritteki engel ve yayalar "
-         "aracı durdurur. En az aracın genişliği.",
-         "Genişletince yol kenarındaki nesneler de aracı durdurur; daraltınca yandan gelenler geç fark edilir."),
-    Ayar("kalkis_bekleme", "Yeniden kalkış süresi", "sn", 1.0, 10.0, 0.5, 1, 2.0,
-         "Engel çekildikten sonra yol bu kadar süre boş kalınca araç yeniden hareket eder.",
-         "Uzatınca araç daha temkinli kalkar; kısaltınca engel gider gitmez kalkar."),
+SURUS_AYARLARI = [
+    Ayar("durma_boslugu", "DUR mesafesi", "m", 1.0, 10.0, 0.1, 2, 3.0,
+         "Düz koridorda ön tampondan ölçülen fren eşiği.",
+         "Mesafeyi artırınca araç düz koridordaki engel için daha erken fren yapar."),
+    Ayar("dikkat_boslugu", "DİKKAT mesafesi", "m", 1.5, 20.0, 0.1, 2, 5.0,
+         "Ön tampondan uyarı eşiği. DUR mesafesinden en az 0,5 m fazla olmalı.",
+         "DİKKAT bölgesi değişir. DUR mesafesi aynı kalır."),
+    Ayar(KORIDOR, "Koridor genişliği", "m", 1.25, 4.0, 0.05, 2, 1.95,
+         "LiDAR’ın önde izlediği şeridin toplam genişliği. En az araç kadar geniş olmalı.",
+         "Koridoru genişletince yol kenarındaki nesneler de fren bölgesine girebilir."),
+    Ayar("kalkis_bekleme", "Kalkış beklemesi", "sn", 1.0, 10.0, 0.5, 1, 2.0,
+         "Sürüş başlatıldığında veya engel ya da yaya çekildiğinde araç bu süre boyunca bekler.",
+         "Süreyi uzatınca araç kalkıştan önce daha uzun bekler."),
 ]
+
+TABELA_AYARLARI = [
+    Ayar("tabela_izleme_mesafesi", "Tabela izleme mesafesi", "m", 0.3, 35.0, 0.5, 1, 35.0,
+         "Karar şeridi bu menzildeki en yakın tabelayı gösterir.",
+         "Mesafeyi artırınca tabela karar şeridinde daha erken görünür."),
+    Ayar("tabela_dur_mesafesi", "Tabelada fren mesafesi", "m", 0.3, 35.0, 0.1, 1, 3.0,
+         "Dur, Yaya geçidi, Kırmızı ışık ve Taşıt giremez için kameradan ölçülür.",
+         "Mesafeyi artırınca durdurucu tabelalarda daha erken fren istenir."),
+    Ayar("tabela_kalkis_bekleme", "Tabela sonrası bekleme", "sn", 0.1, 35.0, 0.1, 1, 2.0,
+         "Kamera bu süre boyunca durdurucu tabela görmemeli.",
+         "Durdurucu tekrar görülürse bekleme yeniden başlar."),
+]
+
+AYARLAR = SURUS_AYARLARI + TABELA_AYARLARI
 
 
 def alt_sinir(a, olculer, yeni):

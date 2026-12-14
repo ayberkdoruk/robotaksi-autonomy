@@ -2,6 +2,17 @@
 
 Rotalı ve rotasız sürüşün ortak başlatıcısıdır. LiDAR algılamasını, seçili ZED bileşenlerini, [merkezî karar düğümünü](../surus_karar/README.md) ve araç bağlantısını açar.
 
+## Engelden kaçış
+
+`kacis:=true` seçeneği `rota_surus` paketini ve ZED yaya algılamasını gerektirir.
+Kayıttan kuru denemede sensör sürücüleri kapalıdır. Sürüş izni başlangıçta kapalıdır.
+
+```bash
+ros2 launch lidar_surus lidar_surus.launch.py kuru:=true surucu:=false kumanda:=false tabela:=false kacis:=true
+```
+
+`ayrim:=true` tek başına sınıfları gösterir. Varsayılan olarak kaçış kapalıdır.
+
 ## Çalıştırma
 
 ```bash

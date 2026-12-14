@@ -9,10 +9,16 @@ import re
 # /mutex_node/durum adı → (şerit rengi, büyük yazı)
 KARAR = {"GIDIYOR": ("gidiyor", "Gidiyor"), "DIKKAT": ("dikkat", "Dikkat"), "DUR": ("dur", "Duruyor"),
          "TABELA_DUR": ("dur", "Duruyor: tabela"), "ZED_DUR": ("dur", "Duruyor"),
+         "ACIL_DUR": ("dur", "Acil duruş"), "YAYA_DUR": ("dur", "Duruyor: yaya"),
+         "KACIS_KAPALI": ("dur", "Duruyor: engel"),
          "ROTA_DUR": ("dur", "Duruyor"), "VERI_YOK": ("dur", "Duruyor: veri yok"),
          "SURE_DOLDU": ("dur", "Duruyor: süre doldu"), "BEKLIYOR": ("frende", "Frende"),
          "KALKIS_BEKLE": ("frende", "Kalkış bekleniyor")}
-DURUS = ("DUR", "ZED_DUR", "TABELA_DUR", "ROTA_DUR", "VERI_YOK")
+DURUS = ("ACIL_DUR", "YAYA_DUR", "KACIS_KAPALI", "DUR", "ZED_DUR", "TABELA_DUR", "ROTA_DUR", "VERI_YOK")
+PLAN = {"NORMAL": "Normal seyir", "IZLIYOR": "Engel izleniyor", "KACISTA": "Engel geçiliyor",
+        "DONUSTE": "Ana çizgiye dönüş", "BEKLIYOR": "Beklemede", "KACIS_DUR": "Kaçış durdu",
+        "KACIS_KAPALI": "Geçiş kapalı", "ROTA_DUR": "Rota durdu", "VERI_YOK": "Veri yok",
+        "ACIL_DUR": "Acil duruş", "YAYA_DUR": "Yaya için duruş", "ZED_DUR": "ZED yaya uyarısı"}
 DIREKSIYON_EKI = re.compile(r"\s*\((rota|yon hatasi) ([+-][0-9.]+) derece, direksiyon -?\d+\)$")
 NESNE = re.compile(r"^nesne #\d+ (\S*) ([0-9.]+) m( \(carpisma yakin\))?")
 ZED = re.compile(r"^ZED (\S+) ([0-9.]+) m")
@@ -98,6 +104,10 @@ def _rota_cumlesi(sebep):
         return "rotadan çıktı", f"Rotaya uzaklık {sebep.removeprefix('rotadan sapti').strip()}."
     if sebep.startswith("arac rotaya"):
         return "rota uzakta", f"Araç rotaya {sebep.removeprefix('arac rotaya').replace('uzak', '').strip()} uzakta."
+    if "Odometri" in sebep:
+        return "odometri kesildi", sebep
+    if sebep.startswith(("Konum kesildi", "Harita konumu sıçradı")):
+        return "konum kesildi", sebep
     if "KAYIP" in sebep:
         return "konum kayboldu", "Haritada konum kayboldu, yeniden aranıyor."
     return "konum yok", "Haritada konum bulunamadı."
@@ -113,9 +123,14 @@ def karar(ad, sebep, engel=None, nesneler=(), zed=None, on_tampon=None, gaz=None
         yazi += f": {kisa}"
         if ad == "DIKKAT":
             neden += " Gaz kesildi." if gaz is False else " Durma mesafesinde değil, gidiyor."
+    elif ad in ("YAYA_DUR", "KACIS_KAPALI", "ACIL_DUR"):
+        kisa = {"YAYA_DUR": "yaya", "KACIS_KAPALI": "engel", "ACIL_DUR": "acil duruş"}[ad]
     elif ad == "ZED_DUR":
         m = ZED.match(ana)
-        kisa = ZED_AD.get(m.group(1), m.group(1)) if m else "kamera"
+        if m:
+            kisa = ZED_AD.get(m.group(1), m.group(1))
+        else:
+            kisa = "yaya" if "yaya" in ana.lower() else "kamera"
         yazi += f": {kisa}"
         neden = (f"ZED koridorunda yaya, {m.group(2)} m." if m else "ZED koridorunda yaya var.")
     elif ad == "TABELA_DUR":
@@ -135,10 +150,10 @@ def karar(ad, sebep, engel=None, nesneler=(), zed=None, on_tampon=None, gaz=None
     elif ad == "KALKIS_BEKLE":
         neden = f"Yol açık, {ana} sonra kalkar." + (f" Önceki duruş: {son_durus}." if son_durus else "")
     elif ad == "BEKLIYOR":
-        neden = ("Sistem hazır, Sürüşü başlat ile kalkar." if hazir else
-                 "Başlatma adımları tamamlanınca sürüş açılır.")
+        neden = ("Sistem hazır. “Sürüşü başlat” düğmesiyle izin verebilirsiniz." if hazir else
+                 "Sürüş izni için başlatma adımlarının tamamlanması bekleniyor.")
     elif ad == "GIDIYOR":
-        neden = (ana if ana.startswith("Tabela izleniyor") else
+        neden = (ana if ana else
                  "Önünde engel var ama uzakta." if engel is not None and engel.engel_var else
                  "Koridorda engel yok." if engel is not None else "")
     return renk, yazi, neden.strip(), kisa
@@ -148,19 +163,34 @@ def _yon(derece):
     return "sola" if derece > 0 else "sağa"
 
 
+def kalkan(m):
+    if m is None:
+        return "Veri bekleniyor", "soluk"
+    if not m.gecerli:
+        return "Direksiyon verisi geçersiz", "uyari"
+    if not m.acil_engel_var:
+        return "Engel yok", "soluk"
+    mesafe = m.acil_mesafe
+    return (f"Engel {mesafe:.2f} m" if math.isfinite(mesafe) and mesafe >= 0 else "Engel var"), "hata"
+
+
+def aci(derece):
+    if derece is None or not math.isfinite(derece) or abs(derece) > 30.:
+        return "—"
+    return "düz" if abs(derece) < 0.05 else f"{abs(derece):.1f}° {_yon(derece)}"
+
+
 def direksiyon(ad, yon_eki, rota_komut, rota_modu):
     """Direksiyonun o anki sebebi. yon_eki: ayir()'ın üçüncü değeri."""
-    if ad in ("BEKLIYOR", "VERI_YOK") and yon_eki is None:
+    if ad == "VERI_YOK":
+        return "Son geçerli direksiyon komutu korunuyor."
+    if ad in ("BEKLIYOR", "SURE_DOLDU"):
         return "Direksiyon düz."
     if rota_modu:
-        if rota_komut is None:
-            return ""
-        d = rota_komut.direksiyon_derece
-        if rota_komut.dur:
-            return "Direksiyon düz: rota takibi durdu."
-        if not rota_komut.sebep:
-            return "Direksiyon düz: rota düz gidiyor."
-        return f"Direksiyon {abs(d):.0f}° {_yon(d)}: {rota_komut.sebep}."
+        yon = aci(yon_eki[1] if yon_eki else None)
+        if yon != "—" and rota_komut and not rota_komut.kacis_durumu and not rota_komut.dur and rota_komut.sebep:
+            return f"Direksiyon {yon}: {rota_komut.sebep}."
+        return f"Direksiyon {yon}."
     if yon_eki:                                  # yon_tutma lidar / imu: + = araç sağa sapmış
         h = yon_eki[1]
         if abs(h) < 0.5:

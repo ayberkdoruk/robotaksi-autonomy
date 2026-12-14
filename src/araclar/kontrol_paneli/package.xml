@@ -28,7 +28,10 @@
   <exec_depend>rota_surus</exec_depend>
   <exec_depend>slam_kayit</exec_depend>
   <exec_depend>tabela_algilama</exec_depend>
+  <exec_depend>fuzyon_algilama</exec_depend>
   <exec_depend>ros2launch</exec_depend>
+
+  <test_depend>ament_cmake_pytest</test_depend>
 
   <export>
     <build_type>ament_cmake</build_type>

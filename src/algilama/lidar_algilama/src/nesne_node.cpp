@@ -45,6 +45,7 @@
 
 #include "robotaksi_msgs/msg/nesne.hpp"
 #include "robotaksi_msgs/msg/nesne_dizisi.hpp"
+#include "robotaksi_msgs/msg/odometri_durumu.hpp"
 #include "robotaksi_msgs/msg/zemin_durumu.hpp"
 
 #include "nesne/dinamik.hpp"
@@ -84,6 +85,7 @@ struct Ayarlar
   // Ön filtre
   double menzil = 20.0;
   double govde_x_min = 0.0, govde_x_max = 0.0, govde_y_min = 0.0, govde_y_max = 0.0;
+  double lidar_on_tampon = 0.60;
   double voxel_boyu = 0.08;
   // Zemin
   bool zemin_otomatik = true;
@@ -103,6 +105,13 @@ struct Ayarlar
   int takip_dogrulama = 3, takip_kayip = 5;
   // Dinamik algılama
   bool sadece_dinamik = true;   // sadece dinamik + yol koridorundaki nesneleri yayınla
+  bool kacis_alani_yayinla = false;
+  double kacis_alani_uzunluk = 12.0, kacis_alani_yari_genislik = 4.5;
+  bool kacisAlaninda(double x, double y) const
+  {
+    return kacis_alani_yayinla && x >= std::min(-4.0, govde_x_min - 1.5) &&
+           x <= kacis_alani_uzunluk && std::fabs(y) <= kacis_alani_yari_genislik;
+  }
   bool lidar_odometri = true;   // aracın hareketini taramalardan bul (false: araç duruyor varsay)
   double dinamik_bakis_suresi = 1.0, dinamik_pay = 0.3, dinamik_oran = 0.3, dinamik_tutma = 3.0;
   int dinamik_min_nokta = 4;
@@ -189,6 +198,8 @@ const OndalikTanim ONDALIKLAR[] = {
   {"govde_x_max", &Ayarlar::govde_x_max, -10.0, 10.0, "Govde kutusu x ust siniri (metre)"},
   {"govde_y_min", &Ayarlar::govde_y_min, -10.0, 10.0, "Govde kutusu y alt siniri (metre)"},
   {"govde_y_max", &Ayarlar::govde_y_max, -10.0, 10.0, "Govde kutusu y ust siniri (metre)"},
+  {"lidar_on_tampon", &Ayarlar::lidar_on_tampon, 0.0, 5.0,
+    "Carpisma suresi icin LiDAR ile on tampon arasindaki mesafe (metre)"},
   {"voxel_boyu", &Ayarlar::voxel_boyu, 0.0, 0.5,
     "Nokta seyreltme kup boyu (metre). 0 = kapali"},
   {"zemin_z", &Ayarlar::zemin_z, -4.0, -0.3,
@@ -226,6 +237,10 @@ const OndalikTanim ONDALIKLAR[] = {
   {"koridor_genislik", &Ayarlar::koridor_genislik, 0.5, 10.0,
     "Yol koridorunun toplam genisligi (arac + iki yanda pay). Koridordaki her nesne (duran "
     "dahil) her zaman yayinlanir (metre)"},
+  {"kacis_alani_uzunluk", &Ayarlar::kacis_alani_uzunluk, 1.0, 50.0,
+    "Kacis icin ek nesne yayin alaninin ileri uzunlugu (metre)"},
+  {"kacis_alani_yari_genislik", &Ayarlar::kacis_alani_yari_genislik, 0.5, 10.0,
+    "Kacis yayin alaninin tek tarafli genisligi (metre)"},
   {"koridor_uzunluk", &Ayarlar::koridor_uzunluk, 1.0, 50.0,
     "Yol koridoru LiDAR'in onunde bu kadar ileri uzanir (metre)"},
   {"dinamik_bakis_suresi", &Ayarlar::dinamik_bakis_suresi, 0.3, 3.0,
@@ -330,6 +345,7 @@ public:
       create_publisher<robotaksi_msgs::msg::ZeminDurumu>("/nesne/zemin_durumu", 10);
     dinamik_pub_ = create_publisher<sensor_msgs::msg::PointCloud2>("/nesne/dinamik_noktalar", 10);
     odometri_pub_ = create_publisher<nav_msgs::msg::Odometry>("/nesne/odometri", 10);
+    odom_durum_pub_ = create_publisher<robotaksi_msgs::msg::OdometriDurumu>("/nesne/odometri_durum", 1);
 
     nokta_sub_ = create_subscription<sensor_msgs::msg::PointCloud2>(
       "/rslidar_points", rclcpp::SensorDataQoS(),
@@ -412,6 +428,8 @@ private:
       "/nesne/liste'de ve RViz'de gosterilir. false: butun nesneler";
     ayarlar_.sadece_dinamik = declare_parameter<bool>("sadece_dinamik", true, dinamik);
 
+    ayarlar_.kacis_alani_yayinla = declare_parameter<bool>("kacis_alani_yayinla", false);
+
     rcl_interfaces::msg::ParameterDescriptor odometri;
     odometri.description =
       "true: aracin hareketi LiDAR taramalarindan bulunur (/nesne/odometri). false: arac "
@@ -445,6 +463,7 @@ private:
       if (ad == "canli_izleme") {yeni.canli_izleme = p.as_bool();}
       if (ad == "zemin_otomatik") {yeni.zemin_otomatik = p.as_bool();}
       if (ad == "sadece_dinamik") {yeni.sadece_dinamik = p.as_bool();}
+      if (ad == "kacis_alani_yayinla") {yeni.kacis_alani_yayinla = p.as_bool();}
       if (ad == "lidar_odometri") {yeni.lidar_odometri = p.as_bool();}
     }
     const std::string hata = ayarlariKontrolEt(yeni);
@@ -580,11 +599,12 @@ private:
         continue;
       }
       tum->push_back(nesne::Nokta(x, y, z));
-      if (r_kare > menzil_kare) {
-        continue;
-      }
-      if (!tam_daire && x * yon_x + y * yon_y < std::sqrt(r_kare) * cos_yari) {
-        continue;
+      if (!a.kacisAlaninda(x, y)) {
+        if (r_kare > menzil_kare ||
+          (!tam_daire && x * yon_x + y * yon_y < std::sqrt(r_kare) * cos_yari))
+        {
+          continue;
+        }
       }
       filtreli->push_back(nesne::Nokta(x, y, z));
     }
@@ -608,6 +628,7 @@ private:
     }
     son_zaman_ = zaman;
     if (odom.sifirlandi) {
+      ++odom_donem_;
       takipci_.sifirla();
       dinamik_.sifirla();
     }
@@ -643,6 +664,7 @@ private:
       int koridorda = 0;
       for (int j : kumeler[i]) {
         const auto & p = (*zemin_sonuc.nesne)[j];
+        o.kacis_alaninda = o.kacis_alaninda || a.kacisAlaninda(p.x, p.y);
         if (a.koridorda(p.x, p.y) && ++koridorda >= KORIDOR_MIN_NOKTA) {
           break;
         }
@@ -885,6 +907,11 @@ private:
       m.twist.covariance[i] = var;
     }
     odometri_pub_->publish(m);
+    robotaksi_msgs::msg::OdometriDurumu durum;
+    durum.header = m.header;
+    durum.gecerli = ayarlar_.lidar_odometri && o.gecerli;
+    durum.donem = odom_donem_;
+    odom_durum_pub_->publish(durum);
   }
 
   // ---------------------------------------------------------------------------
@@ -979,7 +1006,7 @@ private:
   // ---------------------------------------------------------------------------
   // /nesne/liste mesajı
   // ---------------------------------------------------------------------------
-  // sadece_dinamik açıksa listeye sadece dinamik nesneler ve yol koridorundakiler girer.
+  // Duran izler yol koridorunda ve etkinse ek kaçış alanında yayınlanır.
   robotaksi_msgs::msg::NesneDizisi listeOlustur(
     const std_msgs::msg::Header & header, const std::vector<nesne::Takipci::Iz> & izler,
     const nesne::OdometriSonucu & odom, const Ayarlar & a) const
@@ -988,7 +1015,7 @@ private:
     dizi.header = header;
     dizi.nesneler.reserve(izler.size());
     for (const auto & iz : izler) {
-      if (a.sadece_dinamik && !iz.dinamik && !iz.yol_uzerinde) {
+      if (a.sadece_dinamik && !iz.dinamik && !iz.yol_uzerinde && !iz.kacis_alaninda) {
         continue;
       }
       const auto & k = iz.kutu;
@@ -1022,7 +1049,8 @@ private:
       const double rvy = vy - odom.vy - odom.wz * k.cx;
       const double r = std::sqrt(k.cx * k.cx + k.cy * k.cy);
       n.yaklasma_hizi = r > 1e-3 ? static_cast<float>(-(rvx * k.cx + rvy * k.cy) / r) : 0.0f;
-      n.carpisma_suresi = n.yaklasma_hizi > 0.05f ? n.mesafe / n.yaklasma_hizi : -1.0f;
+      n.carpisma_suresi = nesne::carpismaSuresi(
+        n.mesafe, n.yaklasma_hizi, k.yakin_x, static_cast<float>(a.lidar_on_tampon));
 
       n.uyari_alaninda = yelpaze_.iceride(k.yakin_x, k.yakin_y);
       n.yol_uzerinde = iz.yol_uzerinde;
@@ -1298,6 +1326,8 @@ private:
   rclcpp::Publisher<robotaksi_msgs::msg::ZeminDurumu>::SharedPtr zemin_durumu_pub_;
   rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr dinamik_pub_;
   rclcpp::Publisher<nav_msgs::msg::Odometry>::SharedPtr odometri_pub_;
+  rclcpp::Publisher<robotaksi_msgs::msg::OdometriDurumu>::SharedPtr odom_durum_pub_;
+  uint64_t odom_donem_ = std::chrono::steady_clock::now().time_since_epoch().count();
   rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr param_callback_handle_;
 };
 

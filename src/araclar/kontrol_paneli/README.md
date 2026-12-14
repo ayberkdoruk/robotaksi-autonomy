@@ -4,17 +4,34 @@ Aracın sistemlerini tek pencereden, terminal açmadan yönetmek için. Dört se
 
 | Sekme | Ne yapılır |
 |---|---|
-| **Otonom Sürüş** | Rotasız (düz git, engelde dur) ya da rota ile sürüş. Bileşen seçimi (ZED yaya, ZED tabela algılama, RViz), sistemi başlat / kapat, başlatma adımlarını izle, sürüşü başlat / frene al, canlı tabela/mesafe, karar ve direksiyon |
+| **Otonom Sürüş** | Rotasız veya rota ile sürüş, isteğe bağlı engelden kaçış. Bileşen seçimi (ZED yaya, yaya–engel ayrımı, ZED tabela algılama, RViz), sistemi başlat / kapat, başlatma adımlarını izle, sürüşü başlat / frene al, canlı tabela/mesafe, karar ve direksiyon |
 | **SLAM Kayıt** | ZED + LiDAR ya da sadece LiDAR ile ham kayıt (araç kumandayla sürülür). Kayıt bitince diske düzgün yazıldığı doğrulanır |
 | **Rota Planlayıcı** | Kayıtların haritaları, haritada rota çizme / kaydetme / silme. Haritası olmayan kayıt için "Haritayı çıkar" (masada, GLIM) |
-| **Araç Ayarları** | Durma / dikkat mesafesi, yol koridoru, yeniden kalkış süresi. Kaydet ve çalışan sisteme uygula ayrı |
+| **Araç Ayarları** | LiDAR koridoru ve kalkış ayarları ile ZED tabela ayarları ayrı gruplardadır. Kaydetme ve çalışan sisteme uygulama ayrı işlemlerdir. |
 
 <p align="center">
   <img src="../../../docs/images/panel_otonom_surus.png" alt="Otonom Sürüş sekmesi: aracın 3B modeli, DUR / DİKKAT bölgeleri" width="100%">
 </p>
 
-Otonom Sürüş'te aracın önü, aracın 3B modeliyle (`gorunum/arac_modeli.py`) ve ön tampondan ölçekli DUR / DİKKAT
-bölgeleriyle çizilir.
+**Düz LiDAR koridoru** rotasız görünümde ön tampondan ölçülen DUR ve DİKKAT eşiklerini gösterir.
+Kaçış açıkken de normal sürüşte ve engel izlenirken bu eşikler geçerlidir. Planlayıcı engeli geçerken
+veya ana çizgiye dönerken düz koridor uyarıları manevrayı kesmez. Bu sırada renkli bölgeler gizlenir.
+Acil kalkan ve yaya denetimi sürer. Araç Ayarları’ndaki çizim her zaman düz koridorun önizlemesidir.
+
+**Yaya–engel ayrımı (ZED + LiDAR)** iki sürüş modunda da isteğe bağlıdır. ZED yaya algılamayı
+açıp ayrımı seçtiğinizde **Ayrım** satırı yaya, engel ve belirsiz nesne sayılarını gösterir.
+Konumu belirlenemeyen yayalar, geçersiz kamera verisi ve kamera kesilince hafızada kalan yayalar ayrıca bildirilir. Başlatma adımı
+geçerli kamera bilgisi ve son 0,5 saniyede gelen bir sınıflandırma sonucu bekler.
+Kuru modda bu seçim kaçış önizlemesini de açar. Panel `/kacis/durum` bilgisini gösterir.
+RViz'de mavi çizgi referansı, yeşil çizgi önerilen geçişi gösterir.
+Kayıtla incelemek için `ros2 run kontrol_paneli kontrol_paneli --kuru --kayittan` kullanın.
+ZED görüntüsü veya nesne listesi eksikse planlayıcı durma isteği verir.
+**Engelden kaçış (ZED + LiDAR)** varsayılan olarak kapalıdır. Açıldığında ayrım otomatik seçilir.
+Her iki sürüş modunda da plan doğrudan karar düğümüne gider. ZED kapatılınca seçim temizlenir.
+Başlatma adımı güncel sınıflar, geçerli acil kalkan ve kaçış komutu bekler.
+**Kaçış** satırı planlayıcının önerisini, **Kalkan** satırı dönüş yolundaki engel durumunu gösterir.
+Üst şeritte karar düğümünün verdiği son karar yer alır. Örneğin planlayıcı geçiş önerirken yaya nedeniyle fren uygulanabilir.
+Kuru modda Teensy'ye yazılmaz. Gerçek ZED ile geçiş ve araç ölçüleri henüz doğrulanmadı.
 
 <p align="center">
   <img src="../../../docs/images/panel_rota_planlayici.png" alt="Rota Planlayıcı: yüksekliğe göre renkli harita" width="100%">
@@ -46,8 +63,7 @@ ros2 bag play ~/robotaksi_kayitlar/<kayıt> --topics /rslidar_points --start-off
 5. Acil durumda: kumandada **SWA → MANUEL**.
 
 Direksiyon göstergesi (canlı, 25–165): büyük sayı ve dolu daire Teensy'ye **giden** değer, üçgen **hesaplanan**
-komut, dikey çizgi `duz_direksiyon`. Cetvelin üstünde rota takipçisinin **istediği** açı da
-yazar (ör. "4.2° sağa"). Tekerin gerçek açısı ölçülmüyor (sensör yok); SWA MANUEL'deyken araç bu değeri uygulamaz.
+komut, dikey çizgi `duz_direksiyon`. Cetvelde rota takipçisi veya kaçış planlayıcısının **istediği** geçerli açı fren sırasında da gösterilir. Tekerin gerçek açısı ölçülmüyor (sensör yok); SWA MANUEL'deyken araç bu değeri uygulamaz.
 Not: son gönderilenden 2 birimden az (~1°) farklar Teensy'ye gönderilmez (histerezis); giden ile hesaplanan 1 birim ayrı olabilir.
 
 ## SLAM kaydı → harita → rota

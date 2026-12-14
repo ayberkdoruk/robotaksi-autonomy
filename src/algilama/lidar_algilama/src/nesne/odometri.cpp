@@ -241,6 +241,7 @@ OdometriSonucu LidarOdometri::guncelle(const Bulut & bulut, double zaman_s)
     if (ust_uste_hata_ >= HATA_SINIRI) {
       vx_ = vy_ = wz_ = 0.0;  // hız tahmini de güvenilmez
       ust_uste_hata_ = 0;
+      sonuc.sifirlandi = true;
     }
   }
 

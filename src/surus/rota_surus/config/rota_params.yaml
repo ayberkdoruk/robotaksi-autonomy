@@ -9,6 +9,7 @@ lokalizasyon:
     ndt_cozunurluk: 2.0       # m: NDT ızgara boyu
     ndt_maks_tur: 30
     uygunluk_siniri: 0.5      # m^2: oturmanın ortalama kare uzaklığı bundan büyükse "zayıf"
+    zayif_tolerans: 1         # mantık denetimi ihlali yoksa tahminle poz yayınlanabilen zayıf tur sayısı
     kayip_sayisi: 5           # üst üste bu kadar zayıf turda KAYIP (araç durur)
     # Mantık denetimi: bir taramada (0.1 s) tahminden bundan fazla ayrılan sonuç zayıf tur sayılır.
     # Gerçek sürüşte görülen en büyük (28 Kasım kaydı, GLIM): 0.03 m, 0.5 derece, 0.03 m, 6 derece

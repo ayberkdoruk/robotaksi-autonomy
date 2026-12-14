@@ -31,13 +31,15 @@ def pcd_oku(yol):
     with open(yol, "rb") as f:
         veri = f.read()
     i = veri.index(b"DATA binary\n") + len(b"DATA binary\n")
-    return np.frombuffer(veri[i:], dtype=np.float32).reshape(-1, 3)
+    return np.frombuffer(veri, dtype=np.float32, offset=i).reshape(-1, 3)
 
 
 def _seyrelt(q, boy):
     if len(q) == 0:
         return q
-    _, ilk = np.unique(np.floor(q / boy).astype(np.int64), axis=0, return_index=True)
+    # Tek sayı ile sırala, her (x, y) hücresinin ilk noktasını aynı sırada tut.
+    x, y = np.floor(q / boy).astype(np.int64).T
+    _, ilk = np.unique(x * (np.ptp(y) + 1) + y, return_index=True)
     return q[ilk]
 
 
@@ -45,14 +47,15 @@ def _zemin(p, boy=2.0, yari=3):
     """Her noktanın altındaki zeminin z'si. 2 m'lik hücrede zemin, en alçak güçlü yatay katmandır (0.2 m
     kalınlıkta, en dolu katmanın en az %70'i). En alçak nokta alınmaz: zeminin altında yansıma noktaları
     var. Sonra çevredeki 7 x 7 hücrenin ortancası (yanlış çıkan tek hücre kare kare leke yapmasın)."""
-    ij = np.floor(p[:, :2] / boy).astype(np.int64)
-    ij -= ij.min(axis=0)
-    nx, ny = ij.max(axis=0) + 1
+    x, y = (np.floor(eksen / boy).astype(np.int64) for eksen in p[:, :2].T)
+    x -= x.min()
+    y -= y.min()
+    nx, ny = x.max() + 1, y.max() + 1
     k = np.floor(p[:, 2] / 0.1).astype(np.int64)
     k0 = k.min()
-    hucre, ters = np.unique(ij[:, 0] * ny + ij[:, 1], return_inverse=True)
-    sayim = np.zeros((len(hucre), k.max() - k0 + 2), dtype=np.int32)
-    np.add.at(sayim, (ters, k - k0), 1)
+    hucre, ters = np.unique(x * ny + y, return_inverse=True)
+    nk = k.max() - k0 + 2  # en üst katmanın yanına boş bir katman bırak
+    sayim = np.bincount(ters * nk + (k - k0), minlength=len(hucre) * nk).reshape(-1, nk)
     katman = sayim[:, :-1] + sayim[:, 1:]
     z = ((katman >= 0.7 * katman.max(axis=1, keepdims=True)).argmax(axis=1) + 1 + k0) * 0.1
     izgara = np.full((nx + 2 * yari, ny + 2 * yari), np.nan)

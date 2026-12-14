@@ -19,7 +19,6 @@ import time
 
 import numpy as np
 import rclpy
-import yaml
 from geometry_msgs.msg import PoseStamped
 from nav_msgs.msg import Path
 from rclpy.node import Node
@@ -27,8 +26,10 @@ from rclpy.qos import DurabilityPolicy, QoSProfile
 from robotaksi_msgs.msg import RotaKomutu
 from std_msgs.msg import String
 
+from rota_surus.geometri import rota_oku, teker_acisi
+from rota_surus.veri import poz_oku
+
 DUZ_DERECE = 1.0   # bundan küçük açı ekranda "düz" sayılır
-ARALIK = 0.2   # m: rota bu sıklıkta noktalara bölünür
 
 
 class RotaTakip(Node):
@@ -44,8 +45,9 @@ class RotaTakip(Node):
         self.baslangic_siniri = self.declare_parameter("baslangic_siniri", 3.0).value  # m
         self.zaman_asimi = self.declare_parameter("zaman_asimi", 0.5).value         # s
 
-        self.yol = self._rota_oku(self.rota_dosyasi)
+        self.yol = rota_oku(self.rota_dosyasi)
         self.kumulatif = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(self.yol, axis=0), axis=1))]
+        self.bekliyor = True
         self.ilerleme = None      # rotada nerede olduğumuz (indeks); sadece ileri gider
         self.poz = None
         self.poz_zamani = 0.0
@@ -58,22 +60,10 @@ class RotaTakip(Node):
         self.yol_pub = self.create_publisher(Path, "/rota/yol", yol_qos)
         self.create_subscription(PoseStamped, "/lokalizasyon/poz", self._poz, 10)
         self.create_subscription(String, "/lokalizasyon/durum", self._lok, 10)
+        self.create_subscription(String, "/mutex_node/durum", self._mutex, 1)
         self.create_timer(0.05, self._tur)
         self._yol_yayinla()
         self.get_logger().info(f"Rota: {len(self.yol)} nokta, {self.kumulatif[-1]:.1f} m <- {self.rota_dosyasi}")
-
-    def _rota_oku(self, dosya):
-        with open(dosya, encoding="utf-8") as f:
-            veri = yaml.safe_load(f) or {}
-        noktalar = np.array(veri.get("noktalar", []), dtype=float).reshape(-1, 2)
-        if len(noktalar) < 2:
-            raise RuntimeError(f"Rotada en az 2 nokta olmalı: {dosya}")
-        yol = [noktalar[0]]
-        for a, b in zip(noktalar[:-1], noktalar[1:]):
-            n = max(1, int(math.ceil(np.linalg.norm(b - a) / ARALIK)))
-            for k in range(1, n + 1):
-                yol.append(a + (b - a) * k / n)
-        return np.array(yol)
 
     def _yol_yayinla(self):
         p = Path()
@@ -88,10 +78,18 @@ class RotaTakip(Node):
         self.yol_pub.publish(p)
 
     def _poz(self, m):
-        q = m.pose.orientation
-        yaw = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
-        self.poz = (m.pose.position.x, m.pose.position.y, yaw)
+        try:
+            self.poz = poz_oku(m.pose)
+        except ValueError:
+            self.poz = None
+            return
         self.poz_zamani = time.monotonic()
+
+    def _mutex(self, m):
+        bekliyor = m.data.startswith("BEKLIYOR")
+        if bekliyor or self.bekliyor:
+            self.ilerleme = None
+        self.bekliyor = bekliyor
 
     def _lok(self, m):
         self.lok_durum = m.data
@@ -110,7 +108,8 @@ class RotaTakip(Node):
 
     def _tur(self):
         simdi = time.monotonic()
-        taze = self.poz is not None and simdi - self.poz_zamani < self.zaman_asimi
+        taze = (self.poz is not None and all(map(math.isfinite, self.poz))
+                and simdi - self.poz_zamani < self.zaman_asimi)
         if self.lok_durum and simdi - self.lok_zamani >= self.zaman_asimi:
             self._yayinla(0.0, True, "lokalizasyon durumu gelmiyor", "KONUM_YOK durum bayat")
             return
@@ -121,21 +120,22 @@ class RotaTakip(Node):
         x, y, yaw = self.poz
         # Arka dingil: LiDAR'ın lidar_arka_dingil metre gerisi
         ax, ay = x - self.lidar_arka_dingil * math.cos(yaw), y - self.lidar_arka_dingil * math.sin(yaw)
-        uz = np.hypot(self.yol[:, 0] - ax, self.yol[:, 1] - ay)
-
-        if self.ilerleme is None:            # ilk konum: rotanın en yakın yeri (başına yakın olmalı)
-            i = int(np.argmin(uz))
-            if uz[i] > self.baslangic_siniri:
-                self._yayinla(0.0, True, f"arac rotaya {uz[i]:.1f} m uzak", f"UZAK rotaya {uz[i]:.1f} m")
-                return
-            self.ilerleme = i
-        # İlerleme sadece ileri: şu anki yerden 5 m ileriye kadar en yakın nokta
-        bitis_i = int(np.searchsorted(self.kumulatif, self.kumulatif[self.ilerleme] + 5.0))
-        pencere = uz[self.ilerleme:max(bitis_i, self.ilerleme + 1)]
-        self.ilerleme += int(np.argmin(pencere))
-        sapma = float(uz[self.ilerleme])
+        # İlk konumda tüm rotayı, sonra yalnız 5 m ileriye kadar olan kısmı tara.
+        if self.ilerleme is None:
+            bas, pencere = 0, self.yol
+        else:
+            bas = self.ilerleme
+            son = self.kumulatif.searchsorted(self.kumulatif[bas] + 5.0)
+            pencere = self.yol[bas:max(son, bas + 1)]
+        uz = np.hypot(pencere[:, 0] - ax, pencere[:, 1] - ay)
+        i = int(uz.argmin())
+        sapma = float(uz[i])
+        if self.ilerleme is None and sapma > self.baslangic_siniri:
+            self._yayinla(0.0, True, f"arac rotaya {sapma:.1f} m uzak", f"UZAK rotaya {sapma:.1f} m")
+            return
+        self.ilerleme = bas + i
         # Kalan yol LiDAR'dan sayılır (haritadaki ok); izlenen nokta arka dingil, o geride kalır.
-        # İlerleme geri gitmediği için BITTI kalıcıdır: yeniden sürüş için sistem yeniden başlatılır.
+        # BITTI, mutex yeniden BEKLIYOR durumuna geçene kadar kalıcıdır.
         kalan = max(0.0, float(self.kumulatif[-1] - self.kumulatif[self.ilerleme]) - self.lidar_arka_dingil)
 
         if kalan < self.bitis:
@@ -149,19 +149,15 @@ class RotaTakip(Node):
         hedef_i = int(np.searchsorted(self.kumulatif, self.kumulatif[self.ilerleme] + self.ileri_bakis))
         hx, hy = self.yol[min(hedef_i, len(self.yol) - 1)]
         ham = self._aci(ax, ay, yaw, hx, hy)
+        if not math.isfinite(ham):
+            self._yayinla(0.0, True, "geçersiz direksiyon açısı", "KONUM_YOK geçersiz açı")
+            return
         derece = max(-self.maks_derece, min(self.maks_derece, ham))
         self._yayinla(derece, False, self._sebep(ax, ay, yaw, hx, hy, ham),
                       f"TAKIP kalan {kalan:.1f} m sapma {sapma:.2f} m direksiyon {derece:+.1f} derece")
 
     def _aci(self, ax, ay, yaw, hx, hy):
-        """Arka dingil (ax, ay, yaw) iken (hx, hy) noktasına giden çemberin teker açısı (derece, sola +)."""
-        dx, dy = hx - ax, hy - ay
-        # araç çerçevesine çevir (x ileri, y sol)
-        yx = math.cos(yaw) * dx + math.sin(yaw) * dy
-        yy = -math.sin(yaw) * dx + math.cos(yaw) * dy
-        L = max(math.hypot(yx, yy), 0.5)
-        egrilik = 2.0 * yy / (L * L)
-        return math.degrees(math.atan(self.dingil * egrilik))
+        return teker_acisi(self.dingil, ax, ay, yaw, hx, hy)
 
     def _sebep(self, ax, ay, yaw, hx, hy, derece):
         """Direksiyon neden çevrildi (sadece ekranda gösterilir). Açı üç paya ayrılır, en büyüğü yazılır:

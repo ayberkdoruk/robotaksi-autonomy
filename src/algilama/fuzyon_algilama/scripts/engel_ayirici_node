@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""Her LiDAR listesinde sınıfları ve RViz kutularını yayınla."""
+
+import math
+import time
+from dataclasses import fields
+
+import rclpy
+from rcl_interfaces.msg import ParameterDescriptor
+from rclpy.node import Node
+from rclpy.qos import QoSProfile, ReliabilityPolicy
+from robotaksi_msgs.msg import KameraAlanDurumu, NesneDizisi, SinifliNesneDizisi
+from sensor_msgs.msg import CameraInfo
+from visualization_msgs.msg import Marker, MarkerArray
+from zed_msgs.msg import ObjectsStamped
+
+from fuzyon_algilama.ayrim import Ayarlar, Ayirici
+
+
+def kutular(liste):
+    renkler = {'yaya': (1.0, 0.0, 0.0), 'engel': (1.0, 0.45, 0.0),
+               'belirsiz': (0.55, 0.55, 0.55)}
+    dizi = MarkerArray(markers=[Marker(header=liste.header, action=Marker.DELETEALL)])
+    for i, kayit in enumerate(liste.nesneler):
+        n = kayit.nesne
+        m = Marker(header=liste.header, ns='ayrim', id=i)
+        m.type = Marker.CUBE if n.id else Marker.SPHERE
+        m.pose.position = n.merkez
+        m.pose.orientation.z = math.sin(n.yon / 2)
+        m.pose.orientation.w = math.cos(n.yon / 2)
+        m.scale.x = max(0.12, n.boyut.x)
+        m.scale.y = max(0.12, n.boyut.y)
+        m.scale.z = max(0.12, n.boyut.z)
+        m.color.r, m.color.g, m.color.b = renkler[kayit.sinif]
+        m.color.a = 0.75
+        m.lifetime.nanosec = 500_000_000
+        dizi.markers.append(m)
+    return dizi
+
+
+class EngelAyirici(Node):
+    def __init__(self):
+        super().__init__('engel_ayirici')
+        degerler = {}
+        for f in fields(Ayarlar):
+            param = self.declare_parameter(f.name, f.default, ParameterDescriptor(read_only=True))
+            degerler[f.name] = param.value
+        self.ayirici = Ayirici(Ayarlar(**degerler))
+        self.zed = self.durum = self.bilgi = None
+        self.zed_zamani = self.durum_zamani = 0.0
+        qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
+        self.liste_pub = self.create_publisher(SinifliNesneDizisi, '/algilama/sinifli_nesneler', 1)
+        self.gorsel_pub = self.create_publisher(MarkerArray, '/algilama/sinifli_gorsel', 1)
+        self.create_subscription(ObjectsStamped, '/zed/zed_node/obj_det/objects', self.zed_geldi, qos)
+        self.create_subscription(CameraInfo, '/zed/zed_node/rgb/color/rect/camera_info',
+                                 self.bilgi_geldi, qos)
+        self.create_subscription(KameraAlanDurumu, '/zed_alan/durum', self.durum_geldi, qos)
+        self.create_subscription(NesneDizisi, '/nesne/liste', self.lidar_geldi, qos)
+
+    def zed_geldi(self, msg):
+        self.zed, self.zed_zamani = msg, time.monotonic()
+
+    def durum_geldi(self, msg):
+        self.durum, self.durum_zamani = msg, time.monotonic()
+
+    def bilgi_geldi(self, msg):
+        self.bilgi = msg
+
+    def lidar_geldi(self, msg):
+        sonuc = self.ayirici.siniflandir(msg, self.zed, self.zed_zamani, self.durum,
+                                         self.durum_zamani, self.bilgi, time.monotonic())
+        self.liste_pub.publish(sonuc)
+        if self.gorsel_pub.get_subscription_count():
+            self.gorsel_pub.publish(kutular(sonuc))
+
+
+def main():
+    rclpy.init()
+    node = EngelAyirici()
+    try:
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.destroy_node()
+        rclpy.try_shutdown()
+
+
+if __name__ == '__main__':
+    main()

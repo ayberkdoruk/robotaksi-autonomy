@@ -59,6 +59,7 @@ struct Olcum
   Kutu kutu;              // cx, cy, yon DÜNYA çerçevesinde; mesafe / en yakın nokta LiDAR'a göre
   std::string etiket;
   bool dinamik_kanit = false;  // bu turda kümenin yeterli kısmı boş görülmüş yerde
+  bool kacis_alaninda = false;
   bool yol_uzerinde = false;   // bu turda kümenin noktaları aracın yol koridorunda
 };
 
@@ -74,6 +75,7 @@ public:
     float vx, vy;        // yere göre hız, dünya eksenlerinde (m/s)
     uint32_t yas;        // kaç turdur takipte
     bool dinamik;        // hareket ediyor (ya da dinamik_tutma süresi içinde etti)
+    bool kacis_alaninda;
     bool yol_uzerinde;   // bu turun ölçümü yol koridorunda
   };
 
@@ -93,6 +95,7 @@ private:
     Kutu duz;                   // yumuşatılmış boyut / yön / yükseklik (uzunluk < genislik olabilir)
     std::deque<std::string> etiketler;
     std::deque<bool> kanitlar;  // son eşleşmelerin dinamik kanıtı
+    bool kacis_alaninda = false;
     bool yol_uzerinde = false;
     int ust_uste_gorulme = 0;
     int kayip_tur = 0;

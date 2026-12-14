@@ -10,8 +10,12 @@ find_package(geometry_msgs REQUIRED)
 
 rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/EngelDurumu.msg"
+  "msg/AcilKalkan.msg"
+  "msg/OdometriDurumu.msg"
   "msg/Nesne.msg"
   "msg/NesneDizisi.msg"
+  "msg/SinifliNesne.msg"
+  "msg/SinifliNesneDizisi.msg"
   "msg/ZeminDurumu.msg"
   "msg/AracKomutu.msg"
   "msg/KameraAlanDurumu.msg"

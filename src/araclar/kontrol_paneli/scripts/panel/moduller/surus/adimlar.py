@@ -36,10 +36,17 @@ def _tabela_ortami_var():
 
 def yapilandirma(s, secim):
     """Başlatmadan önce: eksikler (boş liste = başlatılabilir)."""
+    if s.kayittan and not s.kuru:
+        return ["Kayıttan deneme için paneli --kuru --kayittan ile açın."]
     eksik = []
+    if secim["kacis"] and not (secim["zed"] and secim["ayrim"]):
+        eksik.append("Engelden kaçış için ZED ve yaya–engel ayrımı gerekli.")
+    elif secim["ayrim"] and not secim["zed"]:
+        eksik.append("Yaya–engel ayrımı için ZED yaya algılamayı açın.")
     zed_gerek = (secim["zed"] or secim["tabela"]) and not s.kayittan
-    for paket, gerek in (("lidar_surus", True), ("surus_karar", True), ("rota_surus", secim["rota"] is not None),
-                         ("tabela_algilama", secim["tabela"]),
+    rota_gerek = secim["kacis"] or secim["rota"] is not None or (s.kuru and secim["ayrim"])
+    for paket, gerek in (("lidar_surus", True), ("surus_karar", True), ("rota_surus", rota_gerek),
+                         ("tabela_algilama", secim["tabela"]), ("fuzyon_algilama", secim["ayrim"]),
                          ("rslidar_sdk", not s.kayittan), ("zed_wrapper", zed_gerek)):
         if gerek and not _paket(paket):
             eksik.append(f"{paket} bulunamadı" + (" (~/ros2_ws yüklü mü?)" if paket == "zed_wrapper" else
@@ -50,7 +57,7 @@ def yapilandirma(s, secim):
             eksik.append(f"Tabela modeli bulunamadı ({model})")
         if not _tabela_ortami_var():
             eksik.append("Tabela Python ortamı (ultralytics) bulunamadı (~/Desktop/tabela_model/.venv ya da ~/tabela_venv)")
-    if not s.kuru:
+    if not s.kuru or secim["kacis"] or (s.kuru and secim["ayrim"]):
         try:
             from robotaksi_baslat import olculer
             yol = os.path.join(get_package_share_directory("robotaksi_baslat"), "config", "arac_olculeri.yaml")
@@ -69,6 +76,10 @@ def yapilandirma(s, secim):
     return eksik
 
 
+def ayrim_listesi(ros):
+    return ros.son("ayrim") if ros.taze("ayrim", 0.5) else None
+
+
 def olustur(s, sr, secim):
     """sr: sistemin Surec'i. secim: {'rota', 'harita', 'zed', 'rviz', ...}"""
     ros = s.ros
@@ -83,20 +94,36 @@ def olustur(s, sr, secim):
         return (ros.taze("lidar", 1.0) and hz >= 5.0), (f"{hz:.1f} Hz" if hz else "")
 
     def algilama():
-        if not (ros.taze("engel", 1.0) and ros.taze("nesne", 1.5)):
+        if not (ros.taze("engel", 0.5) and ros.taze("nesne", 0.5)):
             return False, ""
         if ros.son("engel").kor:
             return False, "LiDAR kör: önde zemin görülmüyor (lens kapalı / LiDAR kaymış?)"
         return True, ""
 
     def zed():
-        if not ros.taze("zed", 2.0):
+        if not ros.taze("zed", 0.5):
             return False, ""
         m = ros.son("zed")
         return not m.kor, (f"Kamera kör: {m.kor_sebebi}" if m.kor else "")
 
+    def ayrim():
+        liste = ayrim_listesi(ros)
+        if liste is None:
+            return False, "Sınıflı nesne listesi bekleniyor"
+        if not liste.kamera_gecerli:
+            return False, "ZED verisi geçersiz"
+        if secim["kacis"]:
+            if not ros.taze("kalkan", 0.5) or not ros.son("kalkan").gecerli:
+                return False, "Geçerli acil kalkan verisi bekleniyor"
+            if not ros.taze("rota_komut", 0.5):
+                return False, "Kaçış planı bekleniyor"
+            komut = ros.son("rota_komut")
+            if not komut.kacis_durumu or komut.kacis_durumu == "VERI_YOK":
+                return False, komut.sebep or "Kaçış komutu geçersiz"
+        return True, ""
+
     def tabela():
-        if not ros.taze("tabela", 2.5):
+        if not ros.taze("tabela", 0.5):
             return False, ""
         m = ros.son("tabela")
         n = len(m.tabelalar) if m else 0
@@ -108,21 +135,23 @@ def olustur(s, sr, secim):
 
     def konum():
         m = ros.son("lok_durum")
-        if not ros.taze("lok_durum", 2.0):
+        if not ros.taze("lok_durum", 0.5):
             return False, ""
         return m.data.startswith("TAMAM"), m.data[:70]
 
     def surus():
         m = ros.son("surus_durum")
-        return ros.taze("surus_durum", 1.0), (m.data.split(":")[0].split()[0] if m and m.data else "")
+        return ros.taze("surus_durum", 0.5), (m.data.split(":")[0].split()[0] if m and m.data else "")
 
     def rviz():
         return ros.dugum_var(RVIZ_DUGUM), ""
 
     def hazir():
         m = ros.son("surus_durum")
-        if not ros.taze("surus_durum", 1.0):
+        if not m or not m.data or not ros.taze("surus_durum", 0.5):
             return False, ""
+        if m.data.startswith("VERI_YOK"):
+            return False, "veri bekleniyor"
         return True, "araç frende" if m.data.startswith("BEKLIYOR") else "sürüş aktif"
 
     lidar_hata = ("Kayıt oynatılmıyor: başka terminalde 'ros2 bag play <kayıt>' başlat" if s.kayittan else
@@ -134,6 +163,9 @@ def olustur(s, sr, secim):
         Adim("Algılama (engel + nesne)", algilama, 20, "engel_node / nesne_node veri vermiyor"),
         Adim("ZED kamera", zed, 60, "ZED verisi gelmiyor (kamera takılı mı? USB 3 portunda mı?)",
              atla=not secim["zed"], atla_mesaji="seçilmedi"),
+        Adim("Engel ayrımı ve kaçış" if secim["kacis"] else "Yaya–engel ayrımı", ayrim, 10,
+             "Sınıflandırma, acil kalkan veya kaçış planı eksik" if secim["kacis"] else "Sınıflandırma verisi eksik",
+             atla=not secim["ayrim"], atla_mesaji="seçilmedi"),
         Adim("Tabela algılama (ZED)", tabela, 60,
              "Tabela düğümünden veri gelmiyor (ZED kamerası takılı mı? model yükleniyor olabilir)",
              atla=not secim["tabela"], atla_mesaji="seçilmedi"),
