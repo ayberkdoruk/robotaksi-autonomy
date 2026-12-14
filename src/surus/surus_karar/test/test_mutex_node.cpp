@@ -218,12 +218,41 @@ TEST_F(MutexTest, IzlerkenNesneMesafesiVeSebebi)
   n.id = 7;
   n.yol_uzerinde = true;
   n.etiket = "engel";
+  n.carpisma_suresi = -1.0f;
   n.mesafe = 4.0;
   ASSERT_TRUE(bekle("DIKKAT", false));
   EXPECT_NE(durum.find("nesne #7 engel 4.0 m"), std::string::npos);
   n.mesafe = 2.0;
   ASSERT_TRUE(bekle("DUR", true));
   EXPECT_NE(durum.find("nesne #7 engel 2.0 m"), std::string::npos);
+
+  auto & ikinci = nesne.nesneler.emplace_back();
+  ikinci.yol_uzerinde = true;
+  ikinci.hareketli = true;
+  ikinci.mesafe = 2.5;
+  ikinci.carpisma_suresi = 2.5f;
+  ASSERT_TRUE(bekle("DUR", true, 100ms));
+  EXPECT_NE(durum.find("nesne #7 engel 2.0 m"), std::string::npos);
+  ikinci.carpisma_suresi = 0.0f;
+  ASSERT_TRUE(bekle("ACIL_DUR", true));
+  rota.kacis_durumu = "KACISTA";
+  ASSERT_TRUE(bekle("GIDIYOR", false));
+}
+
+TEST_F(MutexTest, KacisKapaliykenCarpismaSuresiSinirlari)
+{
+  baslat(false);
+  auto & n = nesne.nesneler.emplace_back();
+  n.yol_uzerinde = true;
+  n.hareketli = true;
+  n.mesafe = 7.0;
+  n.carpisma_suresi = -1.0f;
+  ASSERT_TRUE(bekle("GIDIYOR", false));
+  n.carpisma_suresi = 2.5f;
+  ASSERT_TRUE(bekle("GIDIYOR", false, 100ms));
+  n.carpisma_suresi = 0.0f;
+  ASSERT_TRUE(bekle("DUR", true));
+  EXPECT_NE(durum.find("carpisma yakin"), std::string::npos);
 }
 
 TEST_F(MutexTest, TabelaSinifiVeBekleme)

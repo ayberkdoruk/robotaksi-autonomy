@@ -21,7 +21,7 @@ import sys
 import numpy as np
 import rosbag2_py
 from rclpy.serialization import deserialize_message
-from sensor_msgs.msg import PointCloud2
+from sensor_msgs.msg import PointCloud2, PointField
 
 KAYIT_KLASORU = os.path.expanduser("~/robotaksi_kayitlar")
 # Aracın kendi gövdesi (LiDAR çerçevesi, x ileri): GLIM ayarındaki kesme kutusuyla aynı
@@ -42,18 +42,27 @@ def dondurme(qx, qy, qz, qw):
 def seyrelt(p, voksel):
     if len(p) == 0:
         return p
-    anahtar = np.floor(p / voksel).astype(np.int64)
-    _, ilk = np.unique(anahtar, axis=0, return_index=True)
+    # Tek sayı ile sıralarken x, y, z önceliğini ve hücredeki ilk noktayı koru.
+    hucre = np.floor(p.T / voksel).astype(np.int64, order="C")
+    hucre -= hucre.min(axis=1, keepdims=True)
+    anahtar = np.ravel_multi_index(hucre, hucre.max(axis=1) + 1)
+    _, ilk = np.unique(anahtar, return_index=True)
     return p[ilk]
 
 
 def bulut_xyz(m):
-    alan = {f.name: f.offset for f in m.fields}
-    ham = np.frombuffer(bytes(m.data), dtype=np.uint8).reshape(-1, m.point_step)
-    xyz = np.empty((ham.shape[0], 3), dtype=np.float32)
-    for i, ad in enumerate("xyz"):
-        xyz[:, i] = ham[:, alan[ad]:alan[ad] + 4].copy().view(np.float32)[:, 0]
-    return xyz[np.isfinite(xyz).all(1)]
+    alan = {f.name: f.offset for f in m.fields if f.datatype == PointField.FLOAT32 and f.count == 1}
+    if not all(ad in alan and alan[ad] + 4 <= m.point_step for ad in "xyz"):
+        raise ValueError("Nokta bulutunda geçerli FLOAT32 x, y, z alanları yok")
+    if m.row_step < m.width * m.point_step or len(m.data) != m.row_step * m.height:
+        raise ValueError("Geçersiz nokta bulutu satır boyutu")
+    if not m.width or not m.height:
+        return np.empty((0, 3), dtype=np.float32)
+    # Satır sonunda dolgu olabilir. Yalnız sonlu noktaları seçerken kopyala.
+    x, y, z = (np.ndarray((m.height, m.width), dtype=">f4" if m.is_bigendian else "<f4",
+                          buffer=m.data, offset=alan[ad], strides=(m.row_step, m.point_step)) for ad in "xyz")
+    tut = np.isfinite(x) & np.isfinite(y) & np.isfinite(z)
+    return np.column_stack((x[tut], y[tut], z[tut]))
 
 
 def pcd_yaz(yol, p):
@@ -103,8 +112,12 @@ def main():
         if abs(iz[j, 0] - t) > ESLESME:
             continue
         p = bulut_xyz(m)
-        r = np.linalg.norm(p[:, :2], axis=1)
-        govde = np.all((p > GOVDE_MIN) & (p < GOVDE_MAX), axis=1)
+        x, y = p[:, 0], p[:, 1]
+        r = np.sqrt(x * x + y * y)
+        x, y, z = p.T.astype(np.float64, order="C")
+        govde = ((x > GOVDE_MIN[0]) & (x < GOVDE_MAX[0]) &
+                 (y > GOVDE_MIN[1]) & (y < GOVDE_MAX[1]) &
+                 (z > GOVDE_MIN[2]) & (z < GOVDE_MAX[2]))
         p = p[~govde & (r > MIN_MESAFE) & (r < MAKS_MESAFE)]
         p = seyrelt(p, VOKSEL)
         R = dondurme(*iz[j, 4:8])

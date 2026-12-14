@@ -335,7 +335,7 @@ class Planlayici:
             self.durdu = False
         yol = self._guvenlik_yolu(self.s + a.izleme_mesafesi + a.lidar_on_tampon)
         yari = a.arac_yari_genislik + a.bosluk_payi
-        if acil or any(c.hareketli and 0 < c.ttc < a.carpisma_suresi_dur and c.keser(yol, yari)
+        if acil or any(c.hareketli and 0 <= c.ttc < a.carpisma_suresi_dur and c.keser(yol, yari)
                        for c in cisimler):
             return self._dur('ACIL_DUR', 'Kalkan veya çarpışma süresi')
         yayalar = [c for c in cisimler if c.sinif == 'yaya']

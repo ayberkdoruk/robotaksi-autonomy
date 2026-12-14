@@ -96,8 +96,10 @@ def test_ayni_noktayi_bir_kez_say():
     (kutu(4.5), 'KACISTA'), (kutu(3), 'KACIS_KAPALI'), (kutu(6, en=5), 'KACIS_KAPALI'), (kutu(6, y=2), 'NORMAL'),
     (replace(kutu(3), hareketli=True, hiz=1.), 'KACIS_KAPALI'),
     (replace(kutu(3), hareketli=True, hiz=1., ttc=4.), 'KACIS_KAPALI'),
-    (replace(kutu(6), hareketli=True, hiz=1.), 'NORMAL'),
+    (replace(kutu(6), hareketli=True, hiz=1., ttc=-1.), 'NORMAL'),
+    (replace(kutu(6), hareketli=True, hiz=1., ttc=0.), 'ACIL_DUR'),
     (replace(kutu(6), hareketli=True, hiz=1., ttc=2.), 'ACIL_DUR'),
+    (replace(kutu(6), hareketli=True, hiz=1., ttc=2.5), 'NORMAL'),
     (replace(kutu(6), hareketli=True, hiz=.1), 'KACISTA'),
 ])
 def test_aday_suzgecleri(cisim, durum):
@@ -181,6 +183,14 @@ def test_tabela_sonrasi_kaldigi_yerden_donus():
     assert p.durdu
     assert tur(p, x, 1.4).durum == 'DONUSTE'
     assert p.profil.bas == x and p.profil.d_bas == 1.4
+
+
+@pytest.mark.parametrize('noktalar', ['[0, 1, 2, 3]', '[[0, 1, 2], [3, 4, 5]]', '[[0, 1], [2]]'])
+def test_rota_noktalari_iki_koordinatli_olmali(tmp_path, noktalar):
+    f = tmp_path / 'rota.yaml'
+    f.write_text('noktalar: ' + noktalar)
+    with pytest.raises(RuntimeError, match='Rotada'):
+        rota_oku(f)
 
 
 def test_dikey_rota_ve_bitis(tmp_path):

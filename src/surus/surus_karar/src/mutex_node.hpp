@@ -54,7 +54,7 @@ private:
   double zamanAsimi() const;
   static const char * ad(Durum d);
   void yonGeldi(const char * kaynak, double x, double y, double z, double w);
-  int nesneKarari(std::string & sebep) const;
+  int nesneKarari(std::string & sebep, bool & hareketli_ttc) const;
   void tabelaGeldi(const TabelaDizisi & m);
   void tur();
 

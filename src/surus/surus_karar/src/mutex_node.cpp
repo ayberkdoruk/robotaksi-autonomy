@@ -243,7 +243,7 @@ void MutexNode::yonGeldi(const char * kaynak, double x, double y, double z, doub
 }
 
 // Yol koridorundaki nesnelere bakar: 2 = dur, 1 = dikkat, 0 = boş
-int MutexNode::nesneKarari(std::string & sebep) const
+int MutexNode::nesneKarari(std::string & sebep, bool & hareketli_ttc) const
 {
   const double dur_m = get_parameter("nesne_dur_mesafesi").as_double();
   const double dikkat_m = get_parameter("nesne_dikkat_mesafesi").as_double();
@@ -255,12 +255,19 @@ int MutexNode::nesneKarari(std::string & sebep) const
     if (!n.yol_uzerinde) {
       continue;
     }
-    const bool ttc_tehlike = n.carpisma_suresi > 0.0 && n.carpisma_suresi < ttc_dur;
-    if (n.mesafe < dur_m || ttc_tehlike) {
+    // -1 yaklaşma yok, 0 ise tampon hizasında temas.
+    const bool ttc_tehlike = n.carpisma_suresi >= 0.0 && n.carpisma_suresi < ttc_dur;
+    if (karar < 2 && (n.mesafe < dur_m || ttc_tehlike)) {
       std::snprintf(yazi, sizeof(yazi), "nesne #%u %s %.1f m%s", n.id, n.etiket.c_str(),
         n.mesafe, ttc_tehlike ? " (carpisma yakin)" : "");
       sebep = yazi;
-      return 2;
+      karar = 2;
+    }
+    // Kaçışta ilk DUR sebebini koru, sonraki hareketli nesnede ACIL_DUR aramayı sürdür.
+    if (karar == 2) {
+      hareketli_ttc = n.hareketli && ttc_tehlike;
+      if (!kacis_ || hareketli_ttc) {return 2;}
+      continue;
     }
     if (n.mesafe < dikkat_m && karar < 1) {
       std::snprintf(yazi, sizeof(yazi), "nesne #%u %s %.1f m", n.id, n.etiket.c_str(),
@@ -507,7 +514,8 @@ void MutexNode::tur()
     sebep = rota_.sebep;
   } else {
     std::string nesne_sebep;
-    const int nesne = nesne_kullan ? nesneKarari(nesne_sebep) : 0;
+    bool hareketli_ttc = false;
+    const int nesne = nesne_kullan ? nesneKarari(nesne_sebep, hareketli_ttc) : 0;
     const bool engel_dur = engel_kullan && engel_.durum == EngelDurumu::DUR;
     const bool engel_dikkat = engel_kullan && engel_.durum == EngelDurumu::DIKKAT;
     const bool lidar_dur = engel_dur || nesne == 2;
@@ -519,12 +527,8 @@ void MutexNode::tur()
     }
 
     if (kacis_) {
-      const double esik = get_parameter("carpisma_suresi_dur").as_double();
       surus::KacisKontrol kontrol;
-      kontrol.ttc = std::any_of(nesneler_.nesneler.begin(), nesneler_.nesneler.end(),
-        [esik](const auto & n) {
-          return n.hareketli && n.yol_uzerinde && n.carpisma_suresi > 0.0 && n.carpisma_suresi < esik;
-        });
+      kontrol.ttc = hareketli_ttc;
       kontrol.lidar_dur = lidar_dur;
       kontrol.lidar_sebebi = engel_dur ? engel_sebep : nesne_sebep;
       kontrol.lidar_dikkat = lidar_dikkat;

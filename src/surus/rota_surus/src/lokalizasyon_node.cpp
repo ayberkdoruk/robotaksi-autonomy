@@ -59,6 +59,7 @@ public:
     tarama_voksel_ = declare_parameter<double>("tarama_voksel", 0.4);
     maks_mesafe_ = declare_parameter<double>("maks_mesafe", 40.0);
     uygunluk_siniri_ = declare_parameter<double>("uygunluk_siniri", 0.5);   // m^2, ortalama kare uzaklık
+    zaman_asimi_ms_ = 1000.0 * declare_parameter<double>("zaman_asimi", 0.5);
     kayip_sayisi_ = declare_parameter<int64_t>("kayip_sayisi", 5);
     zayif_tolerans_ = std::max<int64_t>(0, declare_parameter<int64_t>("zayif_tolerans", 1));
     arama_konum_ = declare_parameter<double>("arama_konum", 1.5);   // m: başlangıçta ± bu kadar
@@ -313,6 +314,11 @@ private:
       std::snprintf(yazi, sizeof(yazi), "%s uygunluk=%.3f sure=%.0fms",
         durum_ == Durum::ARANIYOR ? "ARANIYOR: baslangic konumu bulunamadi" : "KAYIP", uygunluk, ms);
     }
+    // Uzun aramanın sonucunu sonraki NDT tahmininde kullan, sürüşe güncel konum diye verme.
+    if (poz_gecerli && ms >= zaman_asimi_ms_) {
+      poz_gecerli = false;
+      std::snprintf(yazi, sizeof(yazi), "ZAYIF: konum hesabi gecikti (%.0f ms), yeni tarama bekleniyor", ms);
+    }
     yayinla(m.header.stamp, yazi, poz_gecerli);
   }
 
@@ -357,6 +363,7 @@ private:
   int64_t kotu_ = 0;
   double harita_voksel_, tarama_voksel_, maks_mesafe_, uygunluk_siniri_, arama_konum_, arama_aci_;
   double hareket_tahmini_ = 1.0;
+  double zaman_asimi_ms_;
   double maks_sicrama_, maks_donus_, maks_dikey_, maks_egim_;
   double son_damga_ = 0.0;   // s: son taramanın zamanı
   int64_t kayip_sayisi_, zayif_tolerans_;

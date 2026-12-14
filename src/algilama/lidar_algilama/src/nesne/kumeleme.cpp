@@ -1,8 +1,9 @@
 #include "nesne/kumeleme.hpp"
 
+#include <algorithm>
 #include <cmath>
-
-#include <pcl/kdtree/kdtree_flann.h>
+#include <limits>
+#include <utility>
 
 namespace nesne
 {
@@ -15,47 +16,74 @@ std::vector<std::vector<int>> kumele(const Bulut::ConstPtr & bulut, const KumeAy
     return kumeler;
   }
 
-  // KD ağacı: "şu noktanın R yarıçapındaki komşuları kim?" sorusunu hızlı cevaplar
-  pcl::KdTreeFLANN<Nokta> agac;
-  agac.setInputCloud(bulut);
+  // Yatay eşik bir hücreyi aşmaz. Float farkın yuvarlanması için bir adım pay bırak.
+  const double boy = std::nextafter(a.yatay_tol, std::numeric_limits<float>::infinity());
+  const auto hucre = [boy](double x) {return static_cast<int>(std::floor(x / boy));};
+  int xmin = hucre((*bulut)[0].x), xmax = xmin;
+  int ymin = hucre((*bulut)[0].y), ymax = ymin;
+  for (const auto & p : *bulut) {
+    const int x = hucre(p.x), y = hucre(p.y);
+    xmin = std::min(xmin, x);
+    xmax = std::max(xmax, x);
+    ymin = std::min(ymin, y);
+    ymax = std::max(ymax, y);
+  }
+  // Birer boş kenarla 3x3 komşuluğun tamamı ızgarada kalır.
+  const int genislik = xmax - xmin + 3;
+  std::vector<int> ilk(genislik * (ymax - ymin + 3), -1);
+  std::vector<int> yer(n), sonraki(n);
+  constexpr int ISLENDI = -2;
+  for (int i = n - 1; i >= 0; --i) {
+    const auto & p = (*bulut)[i];
+    yer[i] = (hucre(p.y) - ymin + 1) * genislik + hucre(p.x) - xmin + 1;
+    sonraki[i] = ilk[yer[i]];
+    ilk[yer[i]] = i;
+  }
 
-  std::vector<bool> islendi(n, false);
-  std::vector<int> komsular;
-  std::vector<float> komsu_mesafe_kare;
+  std::vector<std::pair<float, int>> komsular;
   std::vector<int> kume;
   const float yatay_kare = a.yatay_tol * a.yatay_tol;
 
   for (int baslangic = 0; baslangic < n; ++baslangic) {
-    if (islendi[baslangic]) {
+    if (sonraki[baslangic] == ISLENDI) {
       continue;
     }
-    // Yeni küme: başlangıç noktasından büyüt
+    // Hücre listesi artan indeks sırasındadır: ilk işlenmemiş nokta listenin başıdır.
+    ilk[yer[baslangic]] = sonraki[baslangic];
+    sonraki[baslangic] = ISLENDI;
     kume.clear();
     kume.push_back(baslangic);
-    islendi[baslangic] = true;
 
     // "kume" listesi aynı zamanda kuyruk: sırayla her noktanın komşularına bak
     for (size_t i = 0; i < kume.size(); ++i) {
       const Nokta & p = (*bulut)[kume[i]];
       const float r = std::sqrt(p.x * p.x + p.y * p.y);
       const float dikey_tol = a.dikey_taban + a.dikey_artis * r;
-
-      // Arama yarıçapı, yatay ve dikey eşiğin oluşturduğu kutuyu içine alan küre.
-      // Yarıçap noktanın mesafesine göre değişir: yakında küçük (hızlı), uzakta büyük.
       const float yaricap = std::sqrt(yatay_kare + dikey_tol * dikey_tol);
-      agac.radiusSearch(p, yaricap, komsular, komsu_mesafe_kare);
-
-      for (int k : komsular) {
-        if (islendi[k]) {
-          continue;
+      komsular.clear();
+      for (int dy = -1; dy <= 1; ++dy) {
+        for (int dx = -1; dx <= 1; ++dx) {
+          int * bag = &ilk[yer[kume[i]] + dy * genislik + dx];
+          while (*bag >= 0) {
+            const int k = *bag;
+            const Nokta & q = (*bulut)[k];
+            const float x = q.x - p.x, y = q.y - p.y, z = q.z - p.z;
+            const float yatay = x * x + y * y, uzaklik = yatay + z * z;
+            // Eski FLANN aramasının açık küre sınırını da koru.
+            if (yatay <= yatay_kare && std::fabs(z) <= dikey_tol && uzaklik < yaricap * yaricap) {
+              komsular.emplace_back(uzaklik, k);
+              *bag = sonraki[k];  // bulunanı listeden çıkar, tekrar taranmasın
+              sonraki[k] = ISLENDI;
+            } else {
+              bag = &sonraki[k];
+            }
+          }
         }
-        const Nokta & q = (*bulut)[k];
-        const float dx = q.x - p.x;
-        const float dy = q.y - p.y;
-        if (dx * dx + dy * dy <= yatay_kare && std::fabs(q.z - p.z) <= dikey_tol) {
-          islendi[k] = true;
-          kume.push_back(k);
-        }
+      }
+      // Yalnız yeni komşuları eskisi gibi önce uzaklığa, sonra indekse göre sırala.
+      std::sort(komsular.begin(), komsular.end());
+      for (const auto & komsu : komsular) {
+        kume.push_back(komsu.second);
       }
     }
 

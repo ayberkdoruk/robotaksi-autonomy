@@ -85,6 +85,12 @@ if(BUILD_TESTING)
   ament_add_gtest(test_kalkan test/test_kalkan.cpp)
   target_include_directories(test_kalkan PRIVATE src)
 
+  ament_add_gtest(test_kumeleme test/test_kumeleme.cpp src/nesne/kumeleme.cpp)
+  target_include_directories(test_kumeleme PRIVATE src)
+  target_include_directories(test_kumeleme SYSTEM PRIVATE ${PCL_INCLUDE_DIRS})
+  target_compile_definitions(test_kumeleme PRIVATE ${PCL_DEFINITIONS})
+  target_link_libraries(test_kumeleme ${PCL_LIBRARIES})
+
   find_package(Eigen3 REQUIRED)
   ament_add_gtest(test_odometri_ttc test/test_odometri_ttc.cpp src/nesne/odometri.cpp)
   target_include_directories(test_odometri_ttc PRIVATE src)

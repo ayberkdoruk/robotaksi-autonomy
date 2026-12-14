@@ -1,7 +1,7 @@
 # MIMARI: sistem nasıl çalışır, ne neye bağlı
 
 Bu dosya, projeyi ilk kez gören birinin kodu taramadan
-çalışabilmesi içindir. Son güncelleme: 2026-12-13. Mimari değişince burayı da güncelleyin.
+çalışabilmesi içindir. Son güncelleme: 2026-12-14. Mimari değişince burayı da güncelleyin.
 Çelişki olursa **kod ve config dosyaları doğrudur**; buradaki sayılar o günün değerleridir.
 
 Ayrıntı: kurulum [README.md](../README.md), araç başında kullanım [nasil_calisir.md](nasil_calisir.md),
@@ -103,6 +103,10 @@ LiDAR çerçevesinde (`rslidar`) x ileri, y sol, z yukarıdır. LiDAR mesafeleri
 `lidar_surus.launch.py`, algılamayı, `mutex_node` düğümünü, seri sürücüyü ve seçilen görüntüleme araçlarını başlatır. `rota_surus.launch.py` aynı başlatıcıyı `yon_tutma:=rota` ile kullanır, ayrıca lokalizasyonu ve rota takipçisini açar. ZED seçiliyse wrapper ortamı (`~/ros2_ws`) araç çalışma alanından önce yüklenir.
 
 ## 4. Otonom sürüş kararı
+
+Rotalı sürüşte `lokalizasyon_node` ve `rota_takip` aynı `zaman_asimi` değerini kullanır (varsayılan 0,5 sn). Konum hesabı bu süreye ulaşırsa düğüm sonucu sonraki taramanın başlangıç tahmininde kullanır. O turda `ZAYIF` bildirir, poz ve TF yayınlamaz.
+
+LiDAR'ın bildirdiği çarpışma süresi yaklaşma yokken −1, tampon hizasında 0 saniyedir. Hakem ve kaçış planlayıcısı kendi koridorlarında `0 ≤ süre < carpisma_suresi_dur` aralığını tehlike sayar.
 
 Kaçış açıkken ilk dört öncelik korunur. Ardından sırasıyla `ACIL_DUR`, `YAYA_DUR`, `ZED_DUR`, `DUR`, `KACIS_KAPALI`, `TABELA_DUR`, `KALKIS_BEKLE`, `DIKKAT` ve `GIDIYOR` değerlendirilir. `NORMAL` ve `IZLIYOR` sırasında klasik LiDAR `DUR` ve `DIKKAT` kuralları geçerlidir. `KACISTA` ve `DONUSTE` sırasında düz koridorun bu iki uyarısı manevrayı kesmez. Acil kalkan, konumu belirlenemeyen yaya ve ZED koridorundaki yaya (`ZED_DUR`) manevrada da fren yaptırır. [Kaçış kararları](../src/surus/surus_karar/src/kacis_karari.hpp)
 

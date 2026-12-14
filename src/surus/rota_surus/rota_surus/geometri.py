@@ -10,9 +10,13 @@ import yaml
 def rota_oku(dosya):
     with open(dosya, encoding="utf-8") as f:
         veri = yaml.safe_load(f) or {}
-    noktalar = np.array(veri.get("noktalar", []), dtype=float).reshape(-1, 2)
-    if len(noktalar) < 2 or not np.isfinite(noktalar).all():
-        raise RuntimeError(f"Rotada en az 2 geçerli nokta olmalı: {dosya}")
+    hata = f"Rotada en az 2 geçerli [x, y] noktası olmalı: {dosya}"
+    try:
+        noktalar = np.array(veri["noktalar"], dtype=float)
+    except (KeyError, TypeError, ValueError) as exc:
+        raise RuntimeError(hata) from exc
+    if noktalar.ndim != 2 or noktalar.shape[1] != 2 or len(noktalar) < 2 or not np.isfinite(noktalar).all():
+        raise RuntimeError(hata)
     yol = [noktalar[0]]
     for a, b in zip(noktalar[:-1], noktalar[1:]):
         n = math.ceil(np.linalg.norm(b - a) / 0.2)

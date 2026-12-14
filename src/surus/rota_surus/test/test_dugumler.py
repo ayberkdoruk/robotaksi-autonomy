@@ -13,6 +13,7 @@ from robotaksi_msgs.msg import (AcilKalkan, EngelDurumu, KameraAlanDurumu, Odome
 from sensor_msgs_py.point_cloud2 import create_cloud_xyz32
 from std_msgs.msg import Header, String
 
+import kacis_planlayici
 from kacis_planlayici import KacisPlanlayici
 from rota_takip import RotaTakip
 from rota_surus.geometri import Referans
@@ -86,6 +87,26 @@ def test_mutex_beklemede_ve_kalkista_rotayi_yeniden_bulur(takip):
     assert takip._yayinla.call_args.args[:2] == (0., False)
 
 
+def test_takip_ilk_turdan_sonra_yalniz_ileri_pencereyi_tarar(takip, monkeypatch):
+    uzaklik = Mock(wraps=np.hypot)
+    monkeypatch.setattr(np, 'hypot', uzaklik)
+    takip._tur()
+    assert takip.kumulatif[takip.ilerleme] == pytest.approx(20. - takip.lidar_arka_dingil, abs=.1)
+    assert len(uzaklik.call_args.args[0]) == len(takip.yol)
+
+    bas = takip.ilerleme
+    son = takip.kumulatif.searchsorted(takip.kumulatif[bas] + 5.)
+    takip._poz(konum(25.))
+    takip._tur()
+    assert takip.ilerleme == son - 1
+    assert len(uzaklik.call_args.args[0]) == son - bas
+
+    takip.ilerleme = len(takip.yol) - 1
+    takip._tur()
+    assert len(uzaklik.call_args.args[0]) == 1
+    assert takip._yayinla.call_args.args[1:3] == (True, 'rota bitti')
+
+
 def planlayici(rotali=False, onizleme=False, aktif=False):
     p = KacisPlanlayici.__new__(KacisPlanlayici)
     p.a = Ayarlar()
@@ -136,6 +157,28 @@ def kare(p, sira=1, x=0., donem=1, engel=False, hata=None):
 
 def karar(p):
     return p._karar(time.monotonic()).durum
+
+
+def test_ayni_taramada_geometri_tekrar_kullanilir_karar_yenilenir(monkeypatch):
+    oku = Mock(wraps=kacis_planlayici.read_points_numpy)
+    cevir = Mock(wraps=kacis_planlayici.cisimleri_cevir)
+    monkeypatch.setattr(kacis_planlayici, 'read_points_numpy', oku)
+    monkeypatch.setattr(kacis_planlayici, 'cisimleri_cevir', cevir)
+    p = planlayici(aktif=True)
+    kare(p)
+    assert karar(p) == 'NORMAL'
+    kalkan = AcilKalkan(gecerli=True, acil_engel_var=True)
+    kalkan.header.stamp.sec = 2
+    p._al('kalkan', kalkan)
+    assert karar(p) == 'ACIL_DUR'
+    assert oku.call_count == cevir.call_count == 1
+    kare(p, 2)
+    assert karar(p) == 'NORMAL'
+    assert oku.call_count == cevir.call_count == 2
+    kare(p, 3, hata='nan')
+    assert karar(p) == 'VERI_YOK'
+    assert karar(p) == 'VERI_YOK'
+    assert oku.call_count == 4
 
 
 @pytest.mark.parametrize('rotali', [False, True])

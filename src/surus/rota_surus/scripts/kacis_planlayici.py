@@ -68,6 +68,7 @@ class KacisPlanlayici(Node):
 
     def _sifirla(self):
         self.motor = Planlayici(self.a, self.rota)
+        self._geometri = None
         self.donem = None
         self.onceki = None
         self.kesildi = False
@@ -80,6 +81,7 @@ class KacisPlanlayici(Node):
         # KAYIP ve TAMAM iki karar turu arasında peş peşe gelebilir.
         if ad == 'lok' and not msg.data.startswith('TAMAM'):
             self.kareler.temizle()
+            self._geometri = None
             if self.lok_tamam:
                 self.motor = Planlayici(self.a, self.rota)
                 self.onceki = None
@@ -143,11 +145,16 @@ class KacisPlanlayici(Node):
             if self.onizleme:
                 self.motor.konum(poz)
             return Karar('VERI_YOK', 'ZED kör veya veri eksik')
-        cisimler = cisimleri_cevir(k['liste'].nesneler, poz)
-        bulut = read_points_numpy(k['bulut'], field_names=['x', 'y']).reshape(-1, 2)
-        if not np.isfinite(bulut).all():
-            return Karar('VERI_YOK', 'Geçersiz LiDAR noktaları')
-        noktalar = bulut @ donus(poz[2]).T + poz[:2]
+        # 20 Hz karar döngüsünde aynı 10 Hz taramanın yalnız geometrisi sabit.
+        if self._geometri is not None and self._geometri[0] is k:
+            _, cisimler, noktalar = self._geometri
+        else:
+            cisimler = cisimleri_cevir(k['liste'].nesneler, poz)
+            bulut = read_points_numpy(k['bulut'], field_names=['x', 'y']).reshape(-1, 2)
+            if not np.isfinite(bulut).all():
+                return Karar('VERI_YOK', 'Geçersiz LiDAR noktaları')
+            noktalar = bulut @ donus(poz[2]).T + poz[:2]
+            self._geometri = k, cisimler, noktalar
         if not self.onizleme and not self.aktif:
             return Karar('BEKLIYOR', 'Sürüş izni bekleniyor')
         return self.motor.tur(

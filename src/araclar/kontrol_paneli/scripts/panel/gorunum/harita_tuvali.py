@@ -124,18 +124,22 @@ class HaritaTuvali(QWidget):
         anahtar = (w, h, round(self.olcek, 4), round(self.merkez[0], 3), round(self.merkez[1], 3))
         if self._onbellek is not None and self._onbellek_anahtar == anahtar:
             return self._onbellek
-        tampon = np.full((h, w, 4), 255, dtype=np.uint8)
+        # Kenara taşan kareleri de tek seferde süz, çizimden sonra payı kırp.
+        pay = 5  # en büyük nokta 6 × 6 piksel
+        tampon = np.full((h + 2 * pay, w + 2 * pay), 0xffffffff, dtype=np.uint32)
         for ad, nokta in self.katmanlar.items():
             if not len(nokta):
                 continue
             renk, boy, _ = KATMANLAR[ad]
-            kenar = max(1, min(6, math.ceil(boy * self.olcek)))
+            kenar = max(1, min(pay + 1, math.ceil(boy * self.olcek)))
             sx = (w / 2 + (nokta[:, 0] - self.merkez[0]) * self.olcek).astype(np.int64)
             sy = (h / 2 - (nokta[:, 1] - self.merkez[1]) * self.olcek).astype(np.int64)
+            ic = (sx > -kenar) & (sx < w) & (sy > -kenar) & (sy < h)
+            sx, sy = sx[ic] + pay, sy[ic] + pay
+            piksel = QColor(*renk).rgb()
             for dx, dy in np.ndindex(kenar, kenar):
-                ic = (sx + dx >= 0) & (sx + dx < w) & (sy + dy >= 0) & (sy + dy < h)
-                tampon[sy[ic] + dy, sx[ic] + dx] = (renk[2], renk[1], renk[0], 255)
-        resim = QImage(tampon.data, w, h, 4 * w, QImage.Format_RGB32).copy()
+                tampon[sy + dy, sx + dx] = piksel
+        resim = QImage(tampon.data, tampon.shape[1], tampon.shape[0], QImage.Format_RGB32).copy(pay, pay, w, h)
         self._onbellek, self._onbellek_anahtar = resim, anahtar
         return resim
 

@@ -78,7 +78,8 @@ def _kur(context):
             package='rota_surus', executable='lokalizasyon_node', name='lokalizasyon', output='screen',
             parameters=[ayar, {'harita_dosyasi': pcd, 'baslangic_x': float(bas['x']),
                                'baslangic_y': float(bas['y']), 'baslangic_z': float(bas['z']),
-                               'baslangic_yaw': float(bas['yaw'])}],
+                               'baslangic_yaw': float(bas['yaw']),
+                               'zaman_asimi': float(takip.get('zaman_asimi', 0.5))}],
         ),
         Node(
             condition=UnlessCondition(LaunchConfiguration('kacis')),

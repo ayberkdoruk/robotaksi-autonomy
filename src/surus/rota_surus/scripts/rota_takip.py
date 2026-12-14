@@ -120,19 +120,20 @@ class RotaTakip(Node):
         x, y, yaw = self.poz
         # Arka dingil: LiDAR'ın lidar_arka_dingil metre gerisi
         ax, ay = x - self.lidar_arka_dingil * math.cos(yaw), y - self.lidar_arka_dingil * math.sin(yaw)
-        uz = np.hypot(self.yol[:, 0] - ax, self.yol[:, 1] - ay)
-
-        if self.ilerleme is None:            # ilk konum: rotanın en yakın yeri (başına yakın olmalı)
-            i = int(np.argmin(uz))
-            if uz[i] > self.baslangic_siniri:
-                self._yayinla(0.0, True, f"arac rotaya {uz[i]:.1f} m uzak", f"UZAK rotaya {uz[i]:.1f} m")
-                return
-            self.ilerleme = i
-        # İlerleme sadece ileri: şu anki yerden 5 m ileriye kadar en yakın nokta
-        bitis_i = int(np.searchsorted(self.kumulatif, self.kumulatif[self.ilerleme] + 5.0))
-        pencere = uz[self.ilerleme:max(bitis_i, self.ilerleme + 1)]
-        self.ilerleme += int(np.argmin(pencere))
-        sapma = float(uz[self.ilerleme])
+        # İlk konumda tüm rotayı, sonra yalnız 5 m ileriye kadar olan kısmı tara.
+        if self.ilerleme is None:
+            bas, pencere = 0, self.yol
+        else:
+            bas = self.ilerleme
+            son = self.kumulatif.searchsorted(self.kumulatif[bas] + 5.0)
+            pencere = self.yol[bas:max(son, bas + 1)]
+        uz = np.hypot(pencere[:, 0] - ax, pencere[:, 1] - ay)
+        i = int(uz.argmin())
+        sapma = float(uz[i])
+        if self.ilerleme is None and sapma > self.baslangic_siniri:
+            self._yayinla(0.0, True, f"arac rotaya {sapma:.1f} m uzak", f"UZAK rotaya {sapma:.1f} m")
+            return
+        self.ilerleme = bas + i
         # Kalan yol LiDAR'dan sayılır (haritadaki ok); izlenen nokta arka dingil, o geride kalır.
         # BITTI, mutex yeniden BEKLIYOR durumuna geçene kadar kalıcıdır.
         kalan = max(0.0, float(self.kumulatif[-1] - self.kumulatif[self.ilerleme]) - self.lidar_arka_dingil)
