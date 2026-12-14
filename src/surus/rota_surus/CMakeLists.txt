@@ -36,6 +36,8 @@ if(BUILD_TESTING)
   ament_add_pytest_test(kacis test/test_kacis.py)
   ament_add_pytest_test(dugumler test/test_dugumler.py
     APPEND_ENV "PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}/scripts")
+  ament_add_pytest_test(lokalizasyon_kayit test/test_lokalizasyon_kayit.py
+    ENV "ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST")
 endif()
 
 ament_package()

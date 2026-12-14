@@ -22,7 +22,6 @@
 #include <std_msgs/msg/string.hpp>
 #include <tf2_ros/transform_broadcaster.h>
 
-#include <pcl/filters/crop_box.h>
 #include <pcl/filters/voxel_grid.h>
 #include <pcl/io/pcd_io.h>
 #include <pcl/point_types.h>
@@ -44,7 +43,7 @@ using Nokta = pcl::PointXYZ;
 using Bulut = pcl::PointCloud<Nokta>;
 
 // NDT durma eşiği. PCL bunu son adımın uzaklığının KARESİYLE karşılaştırır (m^2): 1e-4 = 1 cm.
-// Aramada yüzlerce aday denendiği için kaba (10 cm): adım boyu da 0.1 m, yani aday başına tek adım.
+// Aramada önce kaba (10 cm), seçilen adayı doğrularken ve takipte hassas (1 cm).
 constexpr double EPS_TAKIP = 1e-4;
 constexpr double EPS_ARAMA = 0.01;
 
@@ -95,6 +94,10 @@ public:
     ndt_.setResolution(declare_parameter<double>("ndt_cozunurluk", 1.0));
     ndt_.setMaximumIterations(static_cast<int>(declare_parameter<int64_t>("ndt_maks_tur", 30)));
     ndt_.setInputTarget(harita_);
+    // Harita sabit. Ön eleme ve NDT uygunluk hesabı aynı KD ağacını kullanır.
+    const auto agac = ndt_.getSearchMethodTarget();
+    agac->setInputCloud(harita_);
+    ndt_.setSearchMethodTarget(agac, true);
     RCLCPP_INFO(get_logger(), "Harita yuklendi: %zu nokta (seyrek %zu) <- %s", ham->size(),
       harita_->size(), harita_dosyasi.c_str());
 
@@ -196,24 +199,57 @@ private:
     const double yaw0 = std::atan2(merkez.linear()(1, 0), merkez.linear()(0, 0));
     const double x0 = merkez.translation().x(), y0 = merkez.translation().y(), z0 = merkez.translation().z();
     en_iyi_uygunluk = std::numeric_limits<double>::infinity();
-    Eigen::Isometry3d en_iyi = merkez;
+    if (!merkez.matrix().allFinite()) {
+      return false;
+    }
+    // Her aday için aynı örnekleri değerlendir. Uzak noktaları atmak, haritayla
+    // az örtüşen bir adayın birkaç yakın noktayla öne çıkmasına yol açardı.
+    struct Aday {
+      double hata;
+      Eigen::Isometry3d tahmin;
+    };
+    std::vector<Aday> adaylar;
+    const auto agac = ndt_.getSearchMethodTarget();
+    const size_t ornek = std::min<size_t>(96, tarama->size());
+    std::vector<int> indeks(1);
+    std::vector<float> uzaklik(1);
     const double adim_k = std::max(0.5, konum / 2.0);
     const double adim_a = 10.0;
     for (double da = -aci_derece; da <= aci_derece + 1e-6; da += adim_a) {
       for (double dx = -konum; dx <= konum + 1e-6; dx += adim_k) {
         for (double dy = -konum; dy <= konum + 1e-6; dy += adim_k) {
-          Eigen::Isometry3d s = Eigen::Isometry3d::Identity();
-          const double u = oturt(tarama, poz(x0 + dx, y0 + dy, z0, yaw0 + da * M_PI / 180.0), s,
-            EPS_ARAMA);
-          if (u < en_iyi_uygunluk && egim(s) <= maks_egim_) {
-            en_iyi_uygunluk = u;
-            en_iyi = s;
+          const auto tahmin = poz(x0 + dx, y0 + dy, z0, yaw0 + da * M_PI / 180.0);
+          const auto T = tahmin.cast<float>();
+          double hata = 0.0;
+          for (size_t i = 0; i < ornek; ++i) {
+            Nokta p;
+            p.getVector3fMap() = T * (*tarama)[i * tarama->size() / ornek].getVector3fMap();
+            hata += agac->nearestKSearch(p, 1, indeks, uzaklik) ?
+              std::min(uzaklik[0], 4.0f) : 4.0f;
           }
+          adaylar.push_back({hata / ornek, tahmin});
         }
       }
     }
-    if (en_iyi_uygunluk < uygunluk_siniri_) {
-      poz_ = en_iyi;
+    const auto son = adaylar.begin() + std::min<size_t>(3, adaylar.size());
+    std::partial_sort(adaylar.begin(), son, adaylar.end(),
+      [](const Aday & a, const Aday & b) {return a.hata < b.hata;});
+    Eigen::Isometry3d en_iyi = merkez;
+    for (auto it = adaylar.begin(); it != son; ++it) {
+      Eigen::Isometry3d s;
+      const double u = oturt(tarama, it->tahmin, s, EPS_ARAMA);
+      if (u < en_iyi_uygunluk && egim(s) <= maks_egim_) {
+        en_iyi_uygunluk = u;
+        en_iyi = s;
+      }
+    }
+    if (!(en_iyi_uygunluk < uygunluk_siniri_)) {
+      return false;
+    }
+    Eigen::Isometry3d sonuc;
+    en_iyi_uygunluk = oturt(tarama, en_iyi, sonuc, EPS_TAKIP);
+    if (en_iyi_uygunluk < uygunluk_siniri_ && egim(sonuc) <= maks_egim_) {
+      poz_ = sonuc;
       hareket_ = Eigen::Isometry3d::Identity();
       return true;
     }
@@ -223,21 +259,25 @@ private:
   void taramaGeldi(const sensor_msgs::msg::PointCloud2 & m)
   {
     const auto t0 = std::chrono::steady_clock::now();
-    Bulut::Ptr ham(new Bulut), kirpik(new Bulut), tarama(new Bulut);
-    pcl::fromROSMsg(m, *ham);
+    Bulut ham;
+    pcl::fromROSMsg(m, ham);
     // Aracın kendi gövdesini ve çok uzak / çok yakın noktaları at
-    pcl::CropBox<Nokta> govde;
-    govde.setMin(Eigen::Vector4f(govde_min_[0], govde_min_[1], govde_min_[2], 1.0f));
-    govde.setMax(Eigen::Vector4f(govde_max_[0], govde_max_[1], govde_max_[2], 1.0f));
-    govde.setNegative(true);
-    govde.setInputCloud(ham);
-    govde.filter(*kirpik);
-    Bulut::Ptr yakin(new Bulut);
-    yakin->reserve(kirpik->size());
+    const Eigen::Vector3f alt(govde_min_[0], govde_min_[1], govde_min_[2]);
+    const Eigen::Vector3f ust(govde_max_[0], govde_max_[1], govde_max_[2]);
+    Bulut::Ptr yakin(new Bulut), tarama(new Bulut);
+    yakin->reserve(ham.size());
     const double m2 = maks_mesafe_ * maks_mesafe_;
-    for (const auto & p : kirpik->points) {
+    for (const auto & p : ham) {
+      if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) {
+        continue;
+      }
+      if (p.x >= alt.x() && p.x <= ust.x() && p.y >= alt.y() && p.y <= ust.y() &&
+        p.z >= alt.z() && p.z <= ust.z())
+      {
+        continue;
+      }
       const double r2 = static_cast<double>(p.x) * p.x + static_cast<double>(p.y) * p.y;
-      if (std::isfinite(p.x) && r2 < m2 && r2 > 1.0) {
+      if (r2 < m2 && r2 > 1.0) {
         yakin->push_back(p);
       }
     }

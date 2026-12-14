@@ -61,6 +61,23 @@ ros2 param set /mutex_node surus_aktif true
 Kayıtla masada denemek için `surucu:=false kuru:=true` ver ve `ros2 bag play <kayıt> --topics /rslidar_points`
 ile kaydı oynat.
 
+## Hareket sırasında konum bulma
+
+İlk konum aranırken ve `KAYIP` sonrasında düğüm, her adayı taramadan seçilen aynı 96 noktayla
+harita üzerinde puanlar. En iyi üç adayı seyreltilmiş taramanın tamamıyla NDT'ye verir.
+En iyi sonucu takip hassasiyetiyle yeniden doğrular. Hesap süresi `zaman_asimi` değerine
+ulaşırsa o tarama için konum ve TF yayımlanmaz.
+
+28 Kasım kaydının 33,57. saniyesinde başlayan 8 saniyelik hareketli bölümün testi için
+çalışma alanında şu komutu çalıştırın.
+
+```bash
+colcon test --packages-select rota_surus --ctest-args -R lokalizasyon_kayit
+```
+
+Test, kayıt ya da eşleşen GLIM haritası yoksa atlanır. Konumları aynı kaydın
+`traj_lidar.txt` iziyle karşılaştırır. Bu karşılaştırma bağımsız saha ölçümü sağlamaz.
+
 ## Ne zaman durur (`ROTA_DUR`, fren)
 - Rota bitti: LiDAR (haritadaki ok) son noktaya 1 m kalınca (`bitis_mesafesi`). Kalıcıdır; yeniden sürmek
   için sistemi kapatıp başlatın.
