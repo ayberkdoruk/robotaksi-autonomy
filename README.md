@@ -1,10 +1,11 @@
 <div align="center">
 
-<img src="src/araclar/kontrol_paneli/scripts/panel/gorunum/simge/logo.png" alt="Robotaksi" width="84">
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/robotaksi.png">
+  <img src="docs/images/robotaksi.gif" width="100%" alt="Robotaksi Autonomy">
+</picture>
 
-# Robotaksi Autonomy
-
-**ZBEÜ OVAT robotaksi aracı için ROS 2 yazılım yığını**
+**ZBEÜ OVAT’ın Robotaksi aracı için ROS 2 yazılımı**
 
 LiDAR ile engel takibi · ZED 2 ve YOLO26s ile tabela algılama · Haritalama ve rota takibi
 
@@ -17,12 +18,6 @@ LiDAR ile engel takibi · ZED 2 ve YOLO26s ile tabela algılama · Haritalama ve
 ![PCL](https://img.shields.io/badge/PCL-1.14-4CAF50)
 ![Ubuntu 24.04](https://img.shields.io/badge/Ubuntu-24.04-E95420?logo=ubuntu&logoColor=white)
 [![Lisans](https://img.shields.io/badge/lisans-Apache--2.0-blue)](LICENSE)
-
-<br>
-
-<img src="docs/images/panel_otonom_surus.png" alt="Kontrol Merkezi, Otonom Sürüş sekmesi" width="100%">
-
-<sub>Kontrol Merkezi, Otonom Sürüş sekmesi: sürüş hazırlığı, aracın önündeki DUR / DİKKAT bölgeleri ve direksiyon göstergesi.</sub>
 
 </div>
 
@@ -50,6 +45,12 @@ LiDAR ile engel takibi · ZED 2 ve YOLO26s ile tabela algılama · Haritalama ve
 ---
 
 ## 🖼️ Arayüz: Kontrol Merkezi
+
+<div align="center">
+<img src="docs/images/panel_otonom_surus.png" alt="Kontrol Merkezi, Otonom Sürüş sekmesi" width="100%">
+
+<sub>Kontrol Merkezi, Otonom Sürüş sekmesi: sürüş hazırlığı, aracın önündeki DUR / DİKKAT bölgeleri ve direksiyon göstergesi.</sub>
+</div>
 
 Dört sekme ([`kontrol_paneli`](src/araclar/kontrol_paneli/README.md)):
 
