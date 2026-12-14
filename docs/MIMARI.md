@@ -6,7 +6,7 @@ Bu dosya, projeyi ilk kez gören birinin kodu taramadan
 
 Ayrıntı: kurulum [README.md](../README.md), araç başında kullanım [nasil_calisir.md](nasil_calisir.md),
 arayüzün içi [kontrol_paneli_mimari.md](kontrol_paneli_mimari.md), her paketin kendi README'si.
-Son değişiklikler: [en_son_ne_yapildi.md](en_son_ne_yapildi.md).
+[Değişiklik geçmişi](https://github.com/ayberkdoruk/robotaksi-autonomy/commits/main/).
 
 ## 1. Özet
 
@@ -189,10 +189,10 @@ CI sadece derler; ROS testi yok.
 - Teensy'ye yazan tek düğüm seri düğümdür; `/arac/komut` yayıncısı mutex_node’dur (≥ 10 Hz, 0.3 sn susarsa fren).
 - Algılama araca komut vermez. Yeni sürüş yöntemi = `src/surus/` altında yeni paket.
 - `ortak/`, `surucular/`, `arac/` herkesi etkiler; `rslidar_sdk` elle değiştirilmez, yama `surucular/yamalar/` içindedir.
-- Her değişiklik `.md/en_son_ne_yapildi.md`'ye yazılır (en yeni üstte, son 20 kayıt). Yeni belge `.md/` klasörüne konur, README'ler yerinde kalır.
+- Genel belgeler `docs/` altında, paketlerin README dosyaları ilgili pakette tutulur.
 - `graphify-out/` git'e girmez.
 
-## 10. Doğrulama ve açık konular (2026-12-11)
+## 10. Doğrulama ve açık konular (2026-12-14)
 
 | Konu | Durum |
 |---|---|
@@ -203,7 +203,7 @@ CI sadece derler; ROS testi yok.
 | Ölçülmemiş değerler | `rota_birim_derece`, dingil mesafesi, LiDAR ön / arka tampon, LiDAR açısı (0 varsayılıyor) |
 | Lokalizasyon | `ndt_cozunurluk` 2.0 + mantık denetimi: 28 Kasım kaydında KAYIP yok, en çok 0.24 m / 0.5°. Harita aynı kayıttan; başka gün ve araçta denenmedi |
 | Virajda engel algılama | Varsayılan koridor düz ileri bakar. Kaçışta eğrisel kalkan kullanılır. Fiziksel saha testi bekleniyor. |
-| LiDAR + ZED füzyonu | Askıda, `git stash` içinde (yalnız geliştirme bilgisayarında) |
+| LiDAR + ZED füzyonu | `engel_ayirici_node` LiDAR nesnelerini ZED gözlemleriyle eşleştiriyor. Canlı sensörlerle saha testi bekleniyor. |
 
 ## 11. Kod haritası (graphify)
 

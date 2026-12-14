@@ -20,3 +20,16 @@ graphify-out/
 
 # Tabela eğitim veri seti (büyük dosyalar)
 tabela_veri/
+
+# Yerel kod asistanlarının ayarları, becerileri ve çalışma notları
+.agents/
+.claude/
+.codex/
+.gemini/
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+/.md/en_son_ne_yapildi.md
+
+# Bu bilgisayara özgü masaüstü kısayolu
+/Tabela-Canli-Deneme.desktop

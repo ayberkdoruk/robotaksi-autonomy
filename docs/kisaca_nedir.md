@@ -68,7 +68,7 @@ ZED kameranın kendi yapay zekâsının bulduğu insan kutularını alır; kald�
 ### d) `tabela_node` — Trafik Tabelası Okuyucu (ZED + YOLO `best.pt`)
 ZED kameradan gelen görüntüyü eğittiğimiz 25 sınıflı YOLO modeline (`best.pt`) verir.
 - Tabelayı bulduğunda ZED'in derinlik haritasına gider, arka plan karışmasın diye tabela kutusunun tam orta `%50`'lik kısmındaki piksellerin ortancasını alarak **"Sağa dön tabelası, 4.2 metre uzakta, %94 eminim"** diye `/tabela/liste` üzerinden yayınlar.
-- Tabela seçiliyken karar düğümü her sınıfta ZED’den 3 m veya daha yakında fren ister. Panel aynı tabelayı art arda 5 karede doğrulayınca sınıf adını gösterir. Fren için geçerli yakın mesafe gerekir. Yeniden kalkış için durduran tabela 2 saniye boyunca güncel karelerde görünmemeli ve diğer sürüş koşulları uygun olmalı.
+- Tabela seçiliyken karar düğümü her sınıfta ZED’den 3 m veya daha yakında fren ister. Panel, `tabela_node` birden fazla karedeki gözlemleri birleştirip tabelayı doğrulayınca sınıf adını gösterir. Fren için geçerli yakın mesafe gerekir. Yeniden kalkış için durduran tabela 2 saniye boyunca güncel karelerde görünmemeli ve diğer sürüş koşulları uygun olmalı.
 
 ---
 

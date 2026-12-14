@@ -6,8 +6,9 @@
 
 **ZBEÜ OVAT robotaksi aracı için ROS 2 yazılım yığını**
 
-LiDAR ile engel ve nesne algılama · rotasız ve rota ile sürüş · SLAM kaydı ve masada harita çıkarma ·
-terminalsiz Kontrol Merkezi
+LiDAR ile engel takibi · ZED 2 ve YOLO26s ile tabela algılama · Haritalama ve rota takibi
+
+[Kısa tanıtım](docs/kisaca_nedir.md) · [Mimari](docs/MIMARI.md) · [Kurulum](#-kurulum) · [Kullanım](docs/nasil_calisir.md)
 
 [![Build](https://github.com/ayberkdoruk/robotaksi-autonomy/actions/workflows/build.yml/badge.svg)](https://github.com/ayberkdoruk/robotaksi-autonomy/actions/workflows/build.yml)
 ![ROS 2 Jazzy](https://img.shields.io/badge/ROS%202-Jazzy-22314E?logo=ros&logoColor=white)
@@ -31,10 +32,11 @@ terminalsiz Kontrol Merkezi
 
 - **İki sürüş modu** — *Rotasız:* düz gider, engelde durur, yol boşalınca kalkar. *Rota ile:* hazır haritada
   konumunu bulur (NDT), çizilmiş rotayı izler (pure pursuit), engelde durur. İkisinde de gaz / fren kararını
-  `mutex_node` verir. Engelin etrafından dolanma, geri gitme ve ara hız yoktur (gaz ya açık ya kapalı).
+  `mutex_node` verir. Engelden kaçış deneysel bir özelliktir ve varsayılan olarak kapalıdır.
 - **LiDAR ile algılama** — RoboSense Helios 32 bulutundan 10 Hz'te DUR / DİKKAT / GÜVENLİ kararı (`engel_node`);
   zemin ayırma, kümeleme, yönlü kutular ve takip ile hareketli nesne ve yol koridoru nesneleri (`nesne_node`).
 - **ZED 2 ile alan algılama** (isteğe bağlı) — seçili alanda yaya görünce durur (`zed_alan_node`).
+- **Tabela algılama** — [YOLO26s modeli](https://github.com/ayberkdoruk/yolo26-traffic-sign-detection) 25 sınıfı tanır. [`tabela_node`](src/algilama/tabela_algilama/) mesafeyi ZED derinlik haritasından hesaplar.
 - **SLAM kaydı ve harita** — araçta yalnız ham kayıt (LiDAR + ZED IMU); harita masada GLIM ile çıkarılır.
 - **Kontrol Merkezi** (`kontrol_paneli`) — dört sekmeli arayüz: sistemi başlat, sürüşü yönet, kayıt al, harita
   üzerinde rota çiz, araç ayarlarını değiştir.
@@ -82,6 +84,8 @@ flowchart LR
     S -->|/rslidar_points| N[nesne_node]
     S -->|/rslidar_points| LK[lokalizasyon_node<br/>rota modu]
     Z[ZED 2] --> ZA[zed_alan_node]
+    Z --> Y[tabela_node]
+    Y -->|/tabela/liste| D
     LK -->|/lokalizasyon/poz| R[rota_takip]
     R -->|/rota/komut| D[mutex_node]
     E -->|/engel/durum| D
@@ -98,7 +102,7 @@ Algılama düğümleri araca komut vermez, sonuçlarını topic olarak yayınlar
 düğümdür; `/arac/komut` yayıncısı `mutex_node` düğümüdür. Algoritmalar ROS'tan bağımsız C++ modüllerindedir
 ([`src/nesne/`](src/algilama/lidar_algilama/src/nesne/)).
 
-### Karar sırası (`mutex_node`, 20 Hz, ilk tutan kural)
+### Varsayılan karar sırası (`mutex_node`, 20 Hz, kaçış kapalı)
 
 `BEKLIYOR` (`surus_aktif` false, açılışta hep böyle) → `SURE_DOLDU` → `VERI_YOK` (veri 0.5 sn bayat ya da LiDAR kör) →
 `ROTA_DUR` → `DUR` → `ZED_DUR` → `TABELA_DUR` → `KALKIS_BEKLE` → `DIKKAT` → `GIDIYOR`. Son ikisi hariç hepsi **fren**.
@@ -106,7 +110,7 @@ düğümdür; `/arac/komut` yayıncısı `mutex_node` düğümüdür. Algoritmal
 - LiDAR körse veya seçili ZED körse ya da verisi kesilirse araç frende bekler.
 - `DIKKAT` varsayılanda yavaşlatmaz, yalnız bildirir.
 - `ROTA_DUR`: rota bitti (LiDAR son noktaya 1 m kalınca, kalıcı), konum kayıp, rotadan 5 m saptı, başlangıçta rotaya 5 m'den uzak.
-- Şu an ön tampondan DUR 3.0 m, DİKKAT 5.0 m, koridor 1.95 m, yol boşalınca kalkış beklemesi 2 sn
+- Şu an ön tampondan DUR 3.0 m, DİKKAT 5.0 m, LiDAR koridoru 3.00 m, yol boşalınca kalkış beklemesi 2 sn
   ([`arac_olculeri.yaml`](src/ortak/robotaksi_baslat/config/arac_olculeri.yaml)).
 
 ### Araç ve Teensy güvenliği
@@ -133,12 +137,12 @@ Dürüst tablo: "masada" gerçek LiDAR kaydıyla, Teensy'ye yazmadan (kuru) dene
 | SLAM kaydı, "Haritayı çıkar", kayıt silme | 🟡 Arayüzden uçtan uca denenmedi |
 | Teensy entegrasyonu (`arac_haberlesme`) | 🟡 Masada (kuru) çalışıyor; araçta denenmedi |
 | ZED 2 alan algılama | 🟡 Araçta denenmedi |
-| Virajda engel algılama | ⚠️ Koridor düz ileri bakar, rotanın döndüğü yönü görmez |
-| LiDAR + ZED füzyonu | ⏳ Askıda |
+| Tabela algılama | 🟡 Kayıtlı görüntüde denendi. Canlı ZED ile saha testi bekliyor |
+| LiDAR + ZED ile yaya ve engel ayrımı | 🟡 Yazılım entegre edildi. Canlı sensörlerle saha testi bekliyor |
+| Engelden kaçış | 🟡 Varsayılan koridor düz ileri bakar. Deneysel kaçış modu araçta denenmedi |
 
 Ölçülmemiş değerler: `rota_birim_derece`, dingil mesafesi, LiDAR ön / arka tampon mesafeleri, LiDAR takılış
-açısı (0 varsayılıyor). Ayrıntı: [`.md/MIMARI.md`](.md/MIMARI.md), son değişiklikler:
-[`.md/en_son_ne_yapildi.md`](.md/en_son_ne_yapildi.md).
+açısı (0 varsayılıyor). Ayrıntılar için [mimari belgesine](docs/MIMARI.md) ve [değişiklik geçmişine](https://github.com/ayberkdoruk/robotaksi-autonomy/commits/main/) bakın.
 
 ---
 
@@ -150,7 +154,7 @@ açısı (0 varsayılıyor). Ayrıntı: [`.md/MIMARI.md`](.md/MIMARI.md), son de
 - [Kurulum](#-kurulum)
 - [LiDAR bağlantısı](#-lidar-bağlantısı)
 - [Hızlı başlangıç](#-hızlı-başlangıç)
-- [Harita ve rota akışı](#-harita-ve-rota-akışı)
+- [Harita ve rota akışı](#️-harita-ve-rota-akışı)
 - [Kendi sürüş yönteminizi ekleme](#-kendi-sürüş-yönteminizi-ekleme)
 - [Yapı](#️-yapı)
 - [Geliştirici](#-geliştirici)
@@ -183,6 +187,8 @@ katmana ne konacağını anlatan kısa bir README var.
 | [`surucular/`](src/surucular/) | `rslidar_sdk`, `rslidar_msg` (dış depo, git'te yok) + [`yamalar/`](src/surucular/yamalar/) |
 | [`algilama/lidar_algilama`](src/algilama/lidar_algilama/README.md) | `engel_node` (DUR / DİKKAT / GÜVENLİ), `nesne_node` (nesneler, odometri) |
 | [`algilama/zed_algilama`](src/algilama/zed_algilama/README.md) | `zed_alan_node`: seçili alanda yaya; kör kamera tespiti |
+| [`algilama/tabela_algilama`](src/algilama/tabela_algilama/README.md) | `tabela_node` ile tabela sınıfı ve mesafe tahmini |
+| [`algilama/fuzyon_algilama`](src/algilama/fuzyon_algilama/) | `engel_ayirici_node` ile LiDAR nesnelerini ZED gözlemleriyle eşleştirme |
 | [`arac/arac_haberlesme`](src/arac/arac_haberlesme/README.md) | `eski_seri_node` (varsayılan, tek byte firmware), `serial_comm_node` (5 byte firmware), `gamepad_node` |
 | [`surus/lidar_surus`](src/surus/lidar_surus/README.md) | Algılama, karar ve seri sürücü için ortak launch |
 | [`surus/surus_karar`](src/surus/surus_karar/README.md) | Nihai otonom direksiyon, gaz ve fren kararı (`mutex_node`) |
@@ -324,7 +330,7 @@ ros2 run kontrol_paneli kontrol_paneli
 Araçta sürüş sırası: **Otonom Sürüş** → Rotasız ya da Rota ile → bileşenler → **Sistemi başlat** → adımlar ✓
 olunca kumandada **SWA → OTONOM** → **Sürüşü başlat**. Acil durumda kumandada **SWA → MANUEL**.
 Ayrıntılar: [`kontrol_paneli`](src/araclar/kontrol_paneli/README.md), araç başında kullanım:
-[`.md/nasil_calisir.md`](.md/nasil_calisir.md).
+[`docs/nasil_calisir.md`](docs/nasil_calisir.md).
 
 Terminalden aracı LiDAR ile sürmek (sürücü + algılama + Teensy + `mutex_node`; araç açılışta frende):
 
@@ -408,19 +414,18 @@ robotaksi_ws/
 ├── robotaksi.repos                  # dışarıdan çekilen depolar (sürücüler), sabit sürümle
 ├── scripts/
 │   └── dis_depolari_cek.sh          # dış depoları çeker + yamaları uygular (tekrar çalıştırılabilir)
-├── docs/images/                     # README görselleri
-├── .md/                             # mimari, kullanım ve değişiklik belgeleri
+├── docs/                            # mimari, kullanım, katkı rehberi ve görseller
 └── src/
     ├── ortak/                       # robotaksi_msgs, robotaksi_baslat
     ├── surucular/                   # rslidar_sdk, rslidar_msg (dış depo), yamalar/
     ├── arac/                        # arac_haberlesme (Teensy)
-    ├── algilama/                    # lidar_algilama, zed_algilama
+    ├── algilama/                    # lidar_algilama, zed_algilama, tabela_algilama, fuzyon_algilama
     ├── surus/                       # surus_karar, lidar_surus, rota_surus
     └── araclar/                     # kontrol_paneli, slam_kayit
 ```
 
-Belgeler: [`MIMARI.md`](.md/MIMARI.md) (sistem nasıl çalışır), [`nasil_calisir.md`](.md/nasil_calisir.md)
-(araç başında), [`kontrol_paneli_mimari.md`](.md/kontrol_paneli_mimari.md) (arayüzün içi).
+Belgeler: [`MIMARI.md`](docs/MIMARI.md) (sistem nasıl çalışır), [`nasil_calisir.md`](docs/nasil_calisir.md)
+(araç başında), [`kontrol_paneli_mimari.md`](docs/kontrol_paneli_mimari.md) (arayüzün içi).
 CI yalnız derler; ROS testi yoktur.
 
 ---
@@ -429,7 +434,7 @@ CI yalnız derler; ROS testi yoktur.
 
 **Ayberk Doruk** — [@ayberkdoruk](https://github.com/ayberkdoruk)
 
-Katkı kuralları ve ekip çalışma düzeni için: [CONTRIBUTING.md](.md/CONTRIBUTING.md).
+Katkı kuralları ve ekip çalışma düzeni için: [CONTRIBUTING.md](docs/CONTRIBUTING.md).
 
 ---
 
